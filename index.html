@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Учёт поддонов</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14161B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Учёт поддонов">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}
+html{background:#14161B;-webkit-text-size-adjust:100%}
+body{margin:0;color:#F4F5F7;font:16px/1.35 -apple-system,'SF Pro Text',system-ui,Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{border:0;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid #8FB4FF;outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh;padding:calc(14px + env(safe-area-inset-top)) 18px calc(96px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:20px;margin:0}h2{font-size:21px;margin:0}
+.mut{color:#A9AFBC;font-size:15px}.sm{font-size:13px}
+.chip{min-height:44px;padding:0 14px;border-radius:12px;background:#262A33;font-weight:600;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic{width:44px;height:44px;border-radius:12px;background:#262A33;display:grid;place-items:center;flex:none}
+.big{font-size:52px;line-height:58px;font-weight:700}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card{background:#1F232B;border-radius:16px;padding:12px 14px}
+.card b{display:block;font-size:22px;line-height:28px}
+.g{color:#6FE09B}.r{color:#F4676C}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:3px;border-radius:13px;background:#14161B}
+.seg button{min-height:44px;padding:0;border-radius:10px;background:none;color:#A9AFBC;font-size:15px;font-weight:600}
+.seg button[aria-pressed=true]{background:#3A4150;color:#fff}
+.leg{display:flex;justify-content:space-between;gap:8px;font-size:13px;white-space:nowrap}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+#chart{border-radius:14px;background:#05080A;overflow:hidden;display:block;width:100%;height:auto}
+.rec{width:100%;min-height:48px;padding:6px 0;background:none;border-bottom:1px solid #262A33;display:grid;grid-template-columns:1.1fr 1fr auto;gap:8px;align-items:center;text-align:left}
+.rec b{font-weight:600}.rec span{font-size:14px;color:#C9CDD6}.rec span:last-child{color:#A9AFBC;text-align:right}
+.rec small{display:block;color:#A9AFBC;font-size:12px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 18px calc(12px + env(safe-area-inset-bottom));background:#14161B;border-top:1px solid #262A33}
+.bar .two{max-width:444px;margin:0 auto}
+.btn{min-height:54px;width:100%;border-radius:16px;font-size:18px;font-weight:700;background:#3A4150;color:#fff;padding:0 14px}
+.bg{background:#6FE09B;color:#0E1A13}.br{background:#F4676C;color:#1F0708}
+.link{background:none;color:#8FB4FF;min-height:44px;padding:0;text-align:left}
+.danger{color:#FF8A8E}
+.note{padding:12px 14px;border-radius:14px;background:#3A2A17;color:#FFD9A0;font-size:15px}
+dialog{border:0;padding:0;color:inherit;background:#1F232B;width:100%;max-width:480px;max-height:92vh;overflow:auto;margin:auto auto 0;border-radius:22px 22px 0 0}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+.form{padding:20px 18px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:6px;font-size:15px;color:#A9AFBC}
+input{width:100%;min-width:0;min-height:52px;padding:0 14px;border:1px solid #3A4150;border-radius:13px;background:#14161B;color:#F4F5F7;font-size:19px;-webkit-appearance:none;appearance:none;color-scheme:dark}
+.err{color:#FF8A8E;font-size:15px;margin:0}
+ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:12px}
+textarea{width:100%;height:120px;font:12px monospace;background:#14161B;color:#F4F5F7;border:1px solid #3A4150;border-radius:12px;padding:10px}
+a{color:#8FB4FF}
+.opt{width:100%;min-height:50px;border-radius:12px;background:#262A33;text-align:left;padding:0 14px}
+.opt[aria-pressed=true]{background:#464D5C}
+</style>
+</head>
+<body>
+<main class="wrap" id="setup" hidden>
+  <h1>Учёт поддонов</h1>
+  <div class="mut">Осталось один раз подключить Google Таблицы.</div>
+  <ol>
+    <li><button class="btn" id="copy" type="button">Скопировать скрипт</button><textarea id="code" readonly hidden aria-label="Текст скрипта"></textarea></li>
+    <li>Откройте <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, нажмите «Создать проект», сотрите всё в окне и вставьте скрипт. Нажмите значок дискеты «Сохранить».</li>
+    <li>Нажмите «Начать развертывание» → «Новое развертывание» → шестерёнка → «Веб-приложение». Запуск от имени: «Я». У кого есть доступ: «Все». Нажмите «Развернуть» и разрешите доступ.</li>
+    <li>Скопируйте «URL веб-приложения» (заканчивается на /exec) и вставьте сюда:</li>
+  </ol>
+  <form id="conn" style="display:flex;flex-direction:column;gap:14px">
+    <label>Ссылка на скрипт<input id="url" type="url" autocomplete="off" autocapitalize="off" placeholder="https://script.google.com/…/exec"></label>
+    <details><summary class="mut">У меня уже есть код доступа</summary><label style="margin-top:10px">Код из таблицы «Учёт поддонов: настройки», лист «Доступ»<input id="key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label></details>
+    <p class="err" id="connErr" role="alert" hidden></p>
+    <button class="btn bg">Подключить</button>
+  </form>
+</main>
+
+<main class="wrap" id="home" hidden>
+  <div class="row">
+    <button class="chip" id="baseBtn" type="button"></button>
+    <div style="display:flex;gap:8px">
+      <button class="ic" id="refresh" type="button" aria-label="Обновить"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button>
+      <button class="ic" id="settings" type="button" aria-label="Настройки"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+    </div>
+  </div>
+  <div class="mut sm" id="status" role="status"></div>
+  <div id="notes" hidden class="note"></div>
+  <div class="row" style="align-items:flex-end">
+    <div><div class="mut">Поддонов на складе</div><div class="big" id="stock"></div></div>
+    <div style="text-align:right;padding-bottom:8px"><div class="mut sm" id="avgT"></div><div style="font-size:18px;font-weight:600" id="avg"></div></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div class="mut" id="totT"></div>
+    <div class="two">
+      <div class="card"><span class="mut sm">Купил</span><b class="g" id="bq"></b><span id="bm"></span></div>
+      <div class="card"><span class="mut sm">Продал</span><b class="r" id="sq"></b><span id="sm"></span></div>
+    </div>
+  </div>
+  <div class="card" style="padding:12px;border-radius:20px;display:flex;flex-direction:column;gap:10px">
+    <div class="seg" id="modes"></div>
+    <div class="leg"><span><i style="background:#6FE09B"></i><span id="lb"></span></span><span><i style="background:#FF3B42"></i><span id="ls"></span></span></div>
+    <div id="chartBox"></div>
+    <div class="seg" id="periods"></div>
+  </div>
+  <div><div class="mut" style="padding-bottom:4px">Последние записи</div><div id="recs"></div><button class="link" id="more" type="button"></button></div>
+</main>
+<div class="bar" id="bar" hidden><div class="two"><button class="btn bg" id="buy" type="button">Купил</button><button class="btn br" id="sell" type="button">Продал</button></div></div>
+
+<dialog id="dRec"><form class="form" id="fRec" novalidate>
+  <div class="row"><h2 id="rT"></h2><button class="ic" type="button" data-close aria-label="Закрыть">✕</button></div>
+  <div id="rBases" style="display:flex;flex-direction:column;gap:8px"></div>
+  <label>Дата<input id="rDate" type="date" required></label>
+  <div class="two"><label>Количество, шт<input id="rQty" inputmode="numeric" autocomplete="off"></label><label>Цена за штуку, ₽<input id="rPrice" inputmode="decimal" autocomplete="off"></label></div>
+  <div class="row" style="font-size:18px"><span class="mut">Сумма</span><b id="rSum"></b></div>
+  <p class="mut sm" id="rWarn" style="margin:0" hidden></p>
+  <p class="err" id="rErr" role="alert" hidden></p>
+  <button class="btn" id="rSave">Сохранить</button>
+  <button class="link danger" id="rDel" type="button" style="text-align:center">Удалить запись</button>
+</form></dialog>
+
+<dialog id="dBases"><div class="form"><div class="row"><h2>Выберите базу</h2><button class="ic" type="button" data-close aria-label="Закрыть">✕</button></div><div id="bList" style="display:flex;flex-direction:column;gap:8px"></div><button class="link" id="bAdd" type="button">+ Добавить базу</button></div></dialog>
+
+<dialog id="dBase"><form class="form" id="fBase" novalidate>
+  <div class="row"><h2 id="eT"></h2><button class="ic" type="button" data-close aria-label="Закрыть">✕</button></div>
+  <label>Название базы<input id="eName" maxlength="40" autocomplete="off"></label>
+  <label>Поддонов на складе до первой записи<input id="eStart" inputmode="numeric" autocomplete="off"></label>
+  <p class="mut sm" style="margin:0" id="eHint">Для базы сама создастся отдельная Google Таблица.</p>
+  <p class="err" id="eErr" role="alert" hidden></p>
+  <button class="btn bg" id="eSave">Сохранить</button>
+</form></dialog>
+
+<dialog id="dSet"><div class="form"><div class="row"><h2>Настройки</h2><button class="ic" type="button" data-close aria-label="Закрыть">✕</button></div>
+  <div id="sList" style="display:flex;flex-direction:column;gap:10px"></div>
+  <button class="link" id="sAdd" type="button">+ Добавить базу</button>
+  <button class="link danger" id="sOut" type="button">Отключить этот телефон</button>
+  <p class="mut sm" style="margin:0">Записи в Google Таблицах при этом останутся.</p>
+</div></dialog>
+
+<script type="text/plain" id="gs">// Учёт поддонов: связь приложения с Google Таблицами
+var TZ = 'Europe/Moscow';
+var HEAD = ['Дата', 'Операция', 'Количество', 'Цена', 'Сумма', 'Время', 'ID'];
+
+function doGet() {
+  return ContentService.createTextOutput('Учёт поддонов: скрипт работает.');
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock(), out;
+  try {
+    lock.waitLock(25000);
+    var q = JSON.parse(e.postData.contents);
+    var main = openMain(q);
+    if (q.action === 'connect' || q.action === 'load') out = { ok: true, bases: listBases(main).map(readBase) };
+    else if (q.action === 'addBase') out = { ok: true, base: addBase(main, q) };
+    else if (q.action === 'editBase') out = { ok: true, base: editBase(main, q) };
+    else if (q.action === 'save') out = { ok: true, base: saveRecord(findBase(main, q.base), q.rec) };
+    else if (q.action === 'del') out = { ok: true, base: delRecord(findBase(main, q.base), q.id) };
+    else throw new Error('Неизвестная команда');
+  } catch (err) {
+    out = { ok: false, error: String(err.message || err) };
+  } finally {
+    lock.releaseLock();
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Главная таблица: список баз и код доступа. Создаётся сама при первом подключении.
+function openMain(q) {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('MAIN');
+  var key = String(q.key || '');
+  if (key.length < 12) throw new Error('Неверный код доступа');
+  if (!id) {
+    if (q.action !== 'connect') throw new Error('Неверный код доступа');
+    var ss = SpreadsheetApp.create('Учёт поддонов: настройки');
+    var b = ss.getSheets()[0].setName('Базы');
+    b.getRange(1, 1, 1, 4).setValues([['ID', 'Название', 'Начальный остаток', 'Таблица']]).setFontWeight('bold');
+    var a = ss.insertSheet('Доступ');
+    a.getRange('B1').setNumberFormat('@');
+    a.getRange('A1:B1').setValues([['Код доступа', key]]);
+    props.setProperty('MAIN', ss.getId());
+    return ss;
+  }
+  var main = SpreadsheetApp.openById(id);
+  var saved = String(main.getSheetByName('Доступ').getRange('B1').getValue()).trim();
+  if (!saved || saved !== key) throw new Error('Неверный код доступа');
+  return main;
+}
+
+function listBases(main) {
+  var sh = main.getSheetByName('Базы'), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, 4).getValues().map(function (r, i) {
+    return { id: String(r[0]), name: String(r[1]), start: num(r[2]) || 0, url: String(r[3]), row: i + 2 };
+  }).filter(function (b) { return b.id && b.url; });
+}
+
+function findBase(main, id) {
+  var b = listBases(main).filter(function (x) { return x.id === id; })[0];
+  if (!b) throw new Error('База не найдена');
+  return b;
+}
+
+function cleanBase(q) {
+  var name = String(q.name || '').replace(/^[=+\-@\s]+/, '').trim().slice(0, 40), start = num(q.start);
+  if (!name) throw new Error('Введите название базы');
+  if (start === null || start < 0 || start % 1) throw new Error('Проверьте начальный остаток');
+  return { name: name, start: start };
+}
+
+function addBase(main, q) {
+  var c = cleanBase(q), id = String(q.id || '');
+  if (!id) throw new Error('Нет ID базы');
+  var old = listBases(main).filter(function (x) { return x.id === id; })[0];
+  if (old) return readBase(old);
+  var ss = SpreadsheetApp.create('Учёт поддонов: ' + c.name);
+  ss.setSpreadsheetLocale('ru_RU');
+  ss.setSpreadsheetTimeZone(TZ);
+  var sh = ss.getSheets()[0].setName('Записи');
+  sh.getRange(1, 1, 1, 7).setValues([HEAD]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  sh.getRange('A2:A').setNumberFormat('dd.mm.yyyy');
+  sh.getRange('F2:G').setNumberFormat('@');
+  sh.getRange('B2:B').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Купил', 'Продал'], true).build());
+  sh.hideColumns(7);
+  main.getSheetByName('Базы').appendRow([id, c.name, c.start, ss.getUrl()]);
+  return readBase(findBase(main, id));
+}
+
+function editBase(main, q) {
+  var c = cleanBase(q), b = findBase(main, q.id);
+  main.getSheetByName('Базы').getRange(b.row, 2, 1, 2).setValues([[c.name, c.start]]);
+  b.name = c.name; b.start = c.start;
+  return readBase(b);
+}
+
+function openBase(b) {
+  var ss = SpreadsheetApp.openByUrl(b.url), sh = ss.getSheetByName('Записи');
+  if (!sh) throw new Error('В таблице «' + b.name + '» нет листа «Записи»');
+  return { sh: sh, tz: ss.getSpreadsheetTimeZone() };
+}
+
+function readBase(b) {
+  var out = { id: b.id, name: b.name, start: b.start, url: b.url, records: [], bad: [] };
+  try {
+    var o = openBase(b), n = o.sh.getLastRow() - 1;
+    if (n < 1) return out;
+    var now = new Date(), today = Utilities.formatDate(now, o.tz, 'yyyy-MM-dd'), seen = {};
+    o.sh.getRange(2, 1, n, 7).getValues().forEach(function (r, i) {
+      var row = i + 2;
+      if ([0, 1, 2, 3].every(function (k) { return r[k] === ''; })) return;
+      var d = day(r[0], o.tz), op = oper(r[1]), qty = num(r[2]), price = r[3] === '' ? 0 : num(r[3]);
+      if (!d || !op || !(qty > 0) || price === null || price < 0) { out.bad.push(row); return; }
+      var t = r[5] instanceof Date ? Utilities.formatDate(r[5], o.tz, 'HH:mm') : String(r[5]).trim(), id = String(r[6]);
+      if (!id || seen[id]) { // строку добавили или скопировали прямо в таблице
+        if (!id && !t && d === today) t = Utilities.formatDate(now, o.tz, 'HH:mm');
+        id = Utilities.getUuid();
+        o.sh.getRange(row, 6, 1, 2).setNumberFormat('@').setValues([[t, id]]);
+        if (r[4] === '') o.sh.getRange(row, 5).setFormula('=C' + row + '*D' + row);
+      }
+      seen[id] = 1;
+      out.records.push({ id: id, date: d, op: op, qty: qty, price: price, time: t, row: row });
+    });
+  } catch (err) {
+    out.error = 'Не открывается таблица базы: ' + String(err.message || err);
+  }
+  return out;
+}
+
+function rowOf(sh, id) {
+  var n = sh.getLastRow() - 1;
+  if (n < 1 || !id) return 0;
+  var ids = sh.getRange(2, 7, n, 1).getValues();
+  for (var i = 0; i < n; i++) if (String(ids[i][0]) === id) return i + 2;
+  return 0;
+}
+
+function saveRecord(b, rec) {
+  var qty = num(rec.qty), price = num(rec.price), id = String(rec.id || '');
+  if (!id || !/^\d{4}-\d\d-\d\d$/.test(rec.date)) throw new Error('Проверьте дату');
+  if (rec.op !== 'buy' && rec.op !== 'sell') throw new Error('Проверьте операцию');
+  if (!(qty > 0) || qty % 1) throw new Error('Проверьте количество');
+  if (!(price > 0)) throw new Error('Проверьте цену');
+  var time = /^\d\d:\d\d$/.test(rec.time) ? rec.time : '';
+  var o = openBase(b), sh = o.sh, row = rowOf(sh, id);
+  if (!row) {
+    if (rec.edit) throw new Error('Этой записи уже нет в таблице');
+    row = sh.getLastRow() + 1;
+    if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);
+  }
+  sh.getRange(row, 1).setNumberFormat('dd.mm.yyyy');
+  sh.getRange(row, 6, 1, 2).setNumberFormat('@');
+  sh.getRange(row, 1, 1, 7).setValues([[Utilities.parseDate(rec.date, o.tz, 'yyyy-MM-dd'),
+    rec.op === 'buy' ? 'Купил' : 'Продал', qty, price, '=C' + row + '*D' + row, time, id]]);
+  SpreadsheetApp.flush();
+  return readBase(b);
+}
+
+function delRecord(b, id) {
+  var sh = openBase(b).sh, row = rowOf(sh, String(id || ''));
+  if (row) sh.deleteRow(row);
+  SpreadsheetApp.flush();
+  return readBase(b);
+}
+
+function num(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  var s = String(v === undefined || v === null ? '' : v).replace(/[\s\u00a0₽]/g, '').replace(',', '.');
+  return s !== '' && isFinite(s) ? Number(s) : null;
+}
+
+function oper(v) {
+  var s = String(v).trim().toLowerCase();
+  return /^(куп|прих)/.test(s) ? 'buy' : /^(прод|уход)/.test(s) ? 'sell' : '';
+}
+
+function day(v, tz) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  var m = String(v).trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
+}
+</script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('uchet_' + k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('uchet_' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('uchet_' + k); } catch (e) {} }
+};
+const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString('ru-RU');
+const rub = (n) => Math.round(n).toLocaleString('ru-RU') + ' ₽';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const p2 = (n) => String(n).padStart(2, '0');
+const iso = (d) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+const num = (v) => { const s = String(v).replace(/[\s\u00a0]/g, '').replace(',', '.'); return s !== '' && isFinite(s) ? Number(s) : NaN; };
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
+const MONTHS = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const MSH = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+const show = (el, text) => { el.hidden = !text; el.textContent = text || ''; };
+
+let conn = store.get('conn'), bases = store.get('bases') || [], ui = Object.assign({ base: 'all', mode: 'qty', period: 'week' }, store.get('ui'));
+let limit = 5, editing = null, editBaseId = null, busy = false, version = 0;
+
+async function api(action, data, c = conn) {
+  if (navigator.onLine === false) throw new Error('Нет интернета. Запись не сохранена, попробуйте ещё раз, когда появится связь.');
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+  let text;
+  try {
+    const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ ...data, action, key: c.key }), signal: ctl.signal });
+    text = await r.text();
+  } catch (e) {
+    throw new Error('Не удалось связаться с Google. Проверьте интернет и попробуйте ещё раз.');
+  } finally { clearTimeout(t); }
+  let j;
+  try { j = JSON.parse(text); } catch (e) { throw new Error('Google вернул не тот ответ. Проверьте, что при развертывании доступ открыт для «Все».'); }
+  if (!j.ok) throw new Error(j.error || 'Ошибка');
+  return j;
+}
+function setBases(list) { bases = list; version++; store.set('bases', bases); render(); }
+function putBase(b) { const i = bases.findIndex((x) => x.id === b.id); setBases(i < 0 ? [...bases, b] : bases.map((x) => (x.id === b.id ? b : x))); }
+async function refresh() {
+  if (!conn || busy) return;
+  busy = true; $('refresh').disabled = true; $('status').textContent = 'Обновляю…';
+  const v = version;
+  try {
+    const j = await api('load');
+    if (!conn) return;
+    if (v === version) setBases(j.bases);
+    const d = new Date(); $('status').textContent = 'Обновлено в ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  } catch (e) { $('status').textContent = 'Показаны последние сохранённые данные. ' + e.message.replace(' Запись не сохранена, попробуйте ещё раз, когда появится связь.', ''); }
+  finally { busy = false; $('refresh').disabled = false; }
+}
+
+const active = () => (ui.base === 'all' ? bases : bases.filter((b) => b.id === ui.base));
+const recsOf = (list) => list.flatMap((b) => b.records.map((r) => ({ ...r, base: b })));
+const cell = (label) => ({ label, b: 0, s: 0, bm: 0, sm: 0, bp: 0, sp: 0 });
+function put(c, r) {
+  const k = r.op === 'buy' ? 'b' : 's';
+  c[k] += r.qty; c[k + 'm'] += r.qty * r.price;
+  if (r.price > 0) c[k + 'p'] += r.qty; // в среднюю цену идут только записи с ценой
+}
+function buckets(period, recs, now) {
+  const y = now.getFullYear(), m = now.getMonth(), today = iso(now);
+  let cells, last, idx;
+  if (period === 'day') {
+    const rs = recs.filter((r) => r.date === today), hr = (r) => (r.time ? parseInt(r.time, 10) : now.getHours());
+    const hs = rs.map(hr), a = Math.min(8, now.getHours(), ...hs), z = Math.max(20, now.getHours(), ...hs);
+    cells = Array.from({ length: z - a + 1 }, (_, i) => cell(i % 2 === 0 ? a + i + ':00' : ''));
+    last = Math.max(now.getHours(), ...hs) - a; idx = (r) => (r.date === today ? hr(r) - a : -1);
+  } else if (period === 'week') {
+    const dow = (now.getDay() + 6) % 7, days = Array.from({ length: 7 }, (_, i) => iso(new Date(y, m, now.getDate() - dow + i)));
+    cells = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(cell); last = dow; idx = (r) => days.indexOf(r.date);
+  } else if (period === 'month') {
+    cells = Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => cell(i === 0 || (i + 1) % 5 === 0 ? String(i + 1) : ''));
+    last = now.getDate() - 1; idx = (r) => (r.date.slice(0, 7) === today.slice(0, 7) ? +r.date.slice(8) - 1 : -1);
+  } else {
+    cells = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'].map(cell);
+    last = m; idx = (r) => (+r.date.slice(0, 4) === y ? +r.date.slice(5, 7) - 1 : -1);
+  }
+  recs.forEach((r) => { const i = idx(r); if (i >= 0 && cells[i]) put(cells[i], r); });
+  return { cells, last };
+}
+function total(cells) { return cells.reduce((t, c) => { for (const k of ['b','s','bm','sm','bp','sp']) t[k] += c[k]; return t; }, cell('')); }
+
+function chart({ cells, last }, money) {
+  const val = (c, k) => (money ? (c[k + 'p'] ? c[k + 'm'] / c[k + 'p'] : 0) : c[k]);
+  const seen = cells.flatMap((c) => [val(c, 'b'), val(c, 's')]).filter((v) => v > 0);
+  const W = 326, max = Math.max(...seen, 1), low = money && seen.length ? Math.floor(Math.min(...seen) * 0.75 / 10) * 10 : 0;
+  const step = 294 / (cells.length - 1), dense = cells.length > 24;
+  const curve = (k) => {
+    const pts = cells.map((c, i) => ({ i, v: val(c, k) })).filter((p) => p.i <= last && (!money || p.v > 0))
+      .map((p) => [(16 + p.i * step).toFixed(1), (142 - (p.v - low) / (max - low || 1) * 112).toFixed(1)]);
+    if (!pts.length || !seen.length) return { l: '', a: '', d: '' };
+    const l = 'M' + pts.map((p) => p.join(' ')).join('L');
+    return { l, a: l + 'L' + pts[pts.length - 1][0] + ' 150L' + pts[0][0] + ' 150Z', d: pts.map((p) => 'M' + p.join(' ') + 'h.01').join('') };
+  };
+  const b = curve('b'), s = curve('s'), glow = dense ? 8 : 16, dot = dense ? 2.5 : 4;
+  const grad = (id, c) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="16" y1="0" x2="${16 + step}" y2="0" spreadMethod="repeat"><stop offset="0" stop-color="${c}" stop-opacity=".12"/><stop offset="1" stop-color="${c}" stop-opacity=".8"/></linearGradient>`;
+  const text = seen.length ? '' : `<text x="163" y="88" text-anchor="middle" font-size="14" fill="#A9AFBC">За этот период записей нет</text>`;
+  return `<svg id="chart" viewBox="0 0 ${W} 176" role="img" aria-label="График: купил зелёным, продал красным"><defs>${grad('gb','#4BE36B')}${grad('gs','#FF3B42')}
+<linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="148"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<mask id="mk" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="150"><rect width="${W}" height="150" fill="url(#fade)"/></mask>
+<filter id="bl" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="152"><feGaussianBlur stdDeviation="6"/></filter></defs>
+<g mask="url(#mk)"><path d="${b.a}" fill="url(#gb)"/><path d="${s.a}" fill="url(#gs)"/></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g filter="url(#bl)"><path d="${b.l}" stroke="#4BE36B" stroke-width="4" stroke-opacity=".6"/><path d="${b.d}" stroke="#4BE36B" stroke-width="${glow}"/><path d="${s.l}" stroke="#FF3B42" stroke-width="4" stroke-opacity=".6"/><path d="${s.d}" stroke="#FF3B42" stroke-width="${glow}"/></g>
+<path d="${b.l}" stroke="#7DFF97" stroke-width="1.8"/><path d="${b.d}" stroke="#C9FFD4" stroke-width="${dot}"/><path d="${s.l}" stroke="#FF6B70" stroke-width="1.8"/><path d="${s.d}" stroke="#FFD0D2" stroke-width="${dot}"/></g>
+<g font-size="11" fill="#A9AFBC">${seen.length ? `<text x="10" y="17">${fmt(money ? Math.round(max) : max)}${money ? ' ₽ за поддон' : ' шт'}</text>` : ''}${cells.map((c, i) => (c.label ? `<text x="${(16 + i * step).toFixed(1)}" y="166" text-anchor="middle">${c.label}</text>` : '')).join('')}</g>${text}</svg>`;
+}
+
+const PERIODS = [['day','День'],['week','Неделя'],['month','Месяц'],['year','Год']], MODES = [['qty','Поддоны'],['money','Деньги']];
+function seg(el, items, key) {
+  el.innerHTML = items.map(([id, n]) => `<button type="button" data-v="${id}" aria-pressed="${ui[key] === id}">${n}</button>`).join('');
+  el.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { ui[key] = b.dataset.v; store.set('ui', ui); render(); } };
+}
+const byNew = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || b.row - a.row;
+function render() {
+  $('setup').hidden = !!conn; $('home').hidden = $('bar').hidden = !conn;
+  if (!conn) return;
+  if (ui.base !== 'all' && !bases.some((b) => b.id === ui.base)) ui.base = 'all';
+  if (bases.length === 1) ui.base = bases[0].id;
+  const now = new Date(), list = active(), recs = recsOf(list), money = ui.mode === 'money';
+  $('baseBtn').textContent = (ui.base === 'all' ? 'Все базы' : list[0].name) + ' ▾';
+  const notes = list.flatMap((b) => [b.error && `«${b.name}»: ${b.error}`, b.bad && b.bad.length && `«${b.name}»: не понял строки ${b.bad.join(', ')} в таблице, они не посчитаны. Проверьте дату, операцию и количество.`]).filter(Boolean);
+  show($('notes'), notes.join('\n')); $('notes').style.whiteSpace = 'pre-line';
+  $('stock').textContent = fmt(list.reduce((t, b) => t + b.start + b.records.reduce((x, r) => x + (r.op === 'buy' ? r.qty : -r.qty), 0), 0));
+  const tp = ui.period === 'week' ? 'month' : ui.period, tot = total(buckets(tp, recs, now).cells);
+  $('totT').textContent = { day: 'Итоги за сегодня', month: 'Итоги за ' + MONTHS[now.getMonth()], year: 'Итоги за ' + now.getFullYear() + ' год' }[tp];
+  $('bq').textContent = fmt(tot.b) + ' шт'; $('sq').textContent = fmt(tot.s) + ' шт'; $('bm').textContent = rub(tot.bm); $('sm').textContent = rub(tot.sm);
+  const pre = iso(now).slice(0, ui.period === 'year' ? 4 : 7), bought = recs.filter((r) => r.op === 'buy' && r.date.startsWith(pre)), days = new Set(bought.map((r) => r.date)).size;
+  $('avgT').textContent = 'Купил в среднем'; $('avg').textContent = (days ? Math.round(bought.reduce((t, r) => t + r.qty, 0) / days).toLocaleString('ru-RU') : 0) + ' в день';
+  const data = buckets(ui.period, recs, now), t = total(data.cells);
+  $('lb').textContent = money ? 'Купил, средняя ' + (t.bp ? rub(t.bm / t.bp) : '—') : 'Купил, шт';
+  $('ls').textContent = money ? 'Продал, средняя ' + (t.sp ? rub(t.sm / t.sp) : '—') : 'Продал, шт';
+  $('chartBox').innerHTML = chart(data, money);
+  seg($('modes'), MODES, 'mode'); seg($('periods'), PERIODS, 'period');
+  const sorted = recs.sort(byNew);
+  $('recs').innerHTML = sorted.slice(0, limit).map((r) => `<button type="button" class="rec" data-id="${esc(r.id)}" data-b="${esc(r.base.id)}"><b class="${r.op === 'buy' ? 'g' : 'r'}">${r.op === 'buy' ? 'Купил' : 'Продал'} ${fmt(r.qty)}${ui.base === 'all' ? `<small>${esc(r.base.name)}</small>` : ''}</b><span>${r.price ? fmt(r.price) + ' ₽ за шт' : 'без цены'}</span><span>${r.date === iso(now) ? 'сегодня' + (r.time ? ', ' + esc(r.time) : '') : +r.date.slice(8) + ' ' + MSH[+r.date.slice(5, 7) - 1] + (r.date.slice(0, 4) !== String(now.getFullYear()) ? ' ' + r.date.slice(0, 4) : '')}</span></button>`).join('') || '<div class="mut" style="padding:10px 0">Записей пока нет. Нажмите «Купил» или «Продал».</div>';
+  $('more').hidden = sorted.length <= limit; $('more').textContent = 'Показать ещё';
+  $('buy').disabled = $('sell').disabled = !bases.length;
+}
+
+// Запись
+function stockOf(b, skip) { return b.start + b.records.reduce((t, r) => t + (r.id === skip ? 0 : r.op === 'buy' ? r.qty : -r.qty), 0); }
+function openRec(op, rec, baseId) {
+  editing = { id: rec ? rec.id : uid(), op, edit: !!rec, old: rec, base: baseId || (ui.base === 'all' ? '' : ui.base), touched: !!rec };
+  $('rT').textContent = (rec ? 'Изменить: ' : '') + (op === 'buy' ? 'Купил' : 'Продал');
+  $('rDate').max = iso(new Date()); $('rDate').value = rec ? rec.date : iso(new Date());
+  $('rQty').value = rec ? rec.qty : ''; $('rPrice').value = rec && rec.price ? String(rec.price).replace('.', ',') : '';
+  $('rSave').className = 'btn ' + (op === 'buy' ? 'bg' : 'br'); $('rDel').hidden = !rec; show($('rErr'));
+  drawRecBases(); lastPrice(); sumUp(); $('dRec').showModal();
+}
+function drawRecBases() {
+  const pick = !editing.edit && ui.base === 'all';
+  $('rBases').hidden = !pick;
+  $('rBases').innerHTML = pick ? '<div class="mut">На какую базу</div>' + bases.map((b) => `<button type="button" class="opt" data-b="${esc(b.id)}" aria-pressed="${editing.base === b.id}">${esc(b.name)}</button>`).join('') : '';
+}
+function lastPrice() {
+  if (editing.touched) return;
+  const b = bases.find((x) => x.id === editing.base), r = b && b.records.filter((x) => x.op === editing.op && x.price > 0).sort(byNew)[0];
+  $('rPrice').value = r ? String(r.price).replace('.', ',') : '';
+}
+function sumUp() {
+  const q = num($('rQty').value), p = num($('rPrice').value), b = bases.find((x) => x.id === editing.base);
+  $('rSum').textContent = q > 0 && p > 0 ? rub(q * p) : '0 ₽';
+  const left = b ? stockOf(b, editing.id) : 0;
+  show($('rWarn'), editing.op === 'sell' && b && q > left ? `На складе по учёту ${fmt(left)} шт. Остаток станет отрицательным.` : '');
+}
+$('rBases').onclick = (e) => { const b = e.target.closest('[data-b]'); if (b) { editing.base = b.dataset.b; drawRecBases(); lastPrice(); sumUp(); } };
+$('rQty').oninput = sumUp; $('rPrice').oninput = () => { editing.touched = true; sumUp(); };
+$('buy').onclick = () => openRec('buy'); $('sell').onclick = () => openRec('sell');
+$('recs').onclick = (e) => { const b = e.target.closest('.rec'); if (!b) return; const r = bases.find((x) => x.id === b.dataset.b).records.find((x) => x.id === b.dataset.id); openRec(r.op, r, b.dataset.b); };
+async function work(btn, err, fn) {
+  const name = btn.textContent; btn.disabled = true; btn.textContent = 'Сохраняю…'; show(err);
+  try { await fn(); } catch (e) { show(err, e.message); } finally { btn.disabled = false; btn.textContent = name; }
+}
+$('fRec').onsubmit = (e) => {
+  e.preventDefault(); if ($('rSave').disabled || $('rDel').disabled) return;
+  const qty = num($('rQty').value), price = num($('rPrice').value), date = $('rDate').value, now = new Date(), ed = editing;
+  const bad = !ed.base ? 'Выберите базу' : !date ? 'Выберите дату' : date > iso(now) ? 'Нельзя выбрать будущую дату' : !(qty > 0) || qty % 1 ? 'Введите количество целым числом' : !(price > 0) ? 'Введите цену за штуку' : '';
+  if (bad) return show($('rErr'), bad);
+  const time = ed.old && ed.old.date === date ? ed.old.time : date === iso(now) ? p2(now.getHours()) + ':' + p2(now.getMinutes()) : '';
+  $('rDel').disabled = true;
+  work($('rSave'), $('rErr'), async () => { const j = await api('save', { base: ed.base, rec: { id: ed.id, edit: ed.edit, op: ed.op, date, qty, price, time } }); putBase(j.base); if (editing === ed) $('dRec').close(); }).then(() => { $('rDel').disabled = false; });
+};
+$('rDel').onclick = () => { const ed = editing; if ($('rSave').disabled || !confirm('Удалить эту запись? Она исчезнет и из Google Таблицы.')) return; $('rSave').disabled = true; work($('rDel'), $('rErr'), async () => { const j = await api('del', { base: ed.base, id: ed.id }); putBase(j.base); if (editing === ed) $('dRec').close(); }).then(() => { $('rSave').disabled = false; }); };
+
+// Базы и настройки
+let newBaseId = '';
+function openBase(b) {
+  editBaseId = b ? b.id : null; newBaseId = uid();
+  $('eT').textContent = b ? 'Изменить базу' : 'Новая база'; $('eName').value = b ? b.name : ''; $('eStart').value = b ? b.start : ''; $('eHint').hidden = !!b; show($('eErr'));
+  ['dBases','dSet'].forEach((d) => $(d).close()); $('dBase').showModal();
+}
+$('fBase').onsubmit = (e) => {
+  e.preventDefault(); if ($('eSave').disabled) return;
+  const name = $('eName').value.trim(), start = $('eStart').value.trim() === '' ? 0 : num($('eStart').value);
+  if (!name) return show($('eErr'), 'Введите название базы');
+  if (!(start >= 0) || start % 1) return show($('eErr'), 'Введите остаток целым числом');
+  work($('eSave'), $('eErr'), async () => { const id = editBaseId || newBaseId, j = await api(editBaseId ? 'editBase' : 'addBase', { id, name, start }); if (!editBaseId) ui.base = id; putBase(j.base); store.set('ui', ui); $('dBase').close(); });
+};
+$('baseBtn').onclick = () => {
+  if (!bases.length) return openBase();
+  $('bList').innerHTML = (bases.length > 1 ? [{ id: 'all', name: 'Все базы' }] : []).concat(bases).map((b) => `<button type="button" class="opt" data-b="${esc(b.id)}" aria-pressed="${ui.base === b.id}">${esc(b.name)}</button>`).join('');
+  $('dBases').showModal();
+};
+$('bList').onclick = (e) => { const b = e.target.closest('[data-b]'); if (b) { ui.base = b.dataset.b; limit = 5; store.set('ui', ui); $('dBases').close(); render(); } };
+$('bAdd').onclick = $('sAdd').onclick = () => openBase();
+$('settings').onclick = () => {
+  $('sList').innerHTML = bases.map((b) => `<div class="card" style="background:#262A33"><div class="row"><strong>${esc(b.name)}</strong><button class="link" type="button" data-e="${esc(b.id)}">Изменить</button></div><div class="mut sm">Начальный остаток: ${fmt(b.start)}</div>${/^https:\/\/docs\.google\.com\//.test(b.url) ? `<a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-block;padding:10px 0">Открыть Google Таблицу</a>` : ''}</div>`).join('') || '<div class="mut">Баз пока нет</div>';
+  $('dSet').showModal();
+};
+$('sList').onclick = (e) => { const b = e.target.closest('[data-e]'); if (b) openBase(bases.find((x) => x.id === b.dataset.e)); };
+$('sOut').onclick = () => { if (!confirm('Отключить этот телефон? Чтобы подключить снова, понадобятся ссылка на скрипт и код из таблицы настроек.')) return; conn = null; bases = []; store.del('conn'); store.del('bases'); $('dSet').close(); render(); };
+document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
+$('more').onclick = () => { limit += 30; render(); };
+$('refresh').onclick = refresh;
+
+// Подключение
+$('copy').onclick = async () => {
+  const code = $('gs').textContent; $('code').value = code;
+  try { await navigator.clipboard.writeText(code); $('copy').textContent = 'Скопировано ✓'; }
+  catch (e) { $('code').hidden = false; $('code').focus(); $('code').select(); $('copy').textContent = 'Выделите текст ниже и скопируйте'; }
+};
+$('conn').onsubmit = (e) => {
+  e.preventDefault(); const btn = e.submitter || $('conn').querySelector('button.bg'), url = $('url').value.trim();
+  if (btn.disabled) return;
+  if (!/^https:\/\/script\.google\.com\/.*\/exec$/.test(url)) return show($('connErr'), 'Нужна ссылка, которая начинается с https://script.google.com и заканчивается на /exec');
+  const pending = store.get('pending') || uid(), typed = $('key').value.trim(), c = { url, key: typed || pending };
+  if (!typed) store.set('pending', pending); // если связь оборвётся, повтор пройдёт с тем же кодом
+  work(btn, $('connErr'), async () => {
+    let j;
+    try { j = await api('connect', {}, c); }
+    catch (err) { throw new Error(/код доступа/.test(err.message) ? 'Скрипт уже подключён с другим кодом. Откройте «У меня уже есть код доступа» и вставьте код из таблицы настроек.' : err.message); }
+    conn = c; store.set('conn', c); store.del('pending'); setBases(j.bases); $('status').textContent = '';
+    if (!bases.length) openBase();
+  });
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); refresh(); } });
+setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+render(); refresh();
+</script>
+</body>
+</html>
