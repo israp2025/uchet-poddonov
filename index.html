@@ -28,7 +28,7 @@ h1{font-size:20px;margin:0}h2{font-size:21px;margin:0}
 .mut{color:#A9AFBC;font-size:15px}.sm{font-size:13px}
 .chip{min-height:44px;padding:0 14px;border-radius:12px;background:#262A33;font-weight:600;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ic{width:44px;height:44px;border-radius:12px;background:#262A33;display:grid;place-items:center;flex:none}
-.big{font-size:52px;line-height:58px;font-weight:700}
+.stock{min-height:44px;padding:0;background:none;display:flex;align-items:center;gap:7px;font-size:17px;white-space:nowrap}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .card{background:#1F232B;border-radius:16px;padding:12px 14px}
 .card b{display:block;font-size:22px;line-height:28px}
@@ -89,10 +89,7 @@ a{color:#8FB4FF}
   </div>
   <div class="mut sm" id="status" role="status"></div>
   <div id="notes" hidden class="note"></div>
-  <div class="row" style="align-items:flex-end">
-    <div><div class="mut">Поддонов на складе</div><div class="big" id="stock"></div></div>
-    <div style="text-align:right;padding-bottom:8px"><div class="mut sm" id="avgT"></div><div style="font-size:18px;font-weight:600" id="avg"></div></div>
-  </div>
+  <div class="row"><button class="stock" id="stockBtn" type="button"><span class="mut">На складе</span> <b id="stock"></b> <svg aria-label="Исправить остаток" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8FB4FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19z"/></svg></button><span class="mut sm" id="avg" style="white-space:nowrap"></span></div>
   <div style="display:flex;flex-direction:column;gap:8px">
     <div class="mut" id="totT"></div>
     <div class="two">
@@ -102,10 +99,12 @@ a{color:#8FB4FF}
   </div>
   <div class="card" style="padding:12px;border-radius:20px;display:flex;flex-direction:column;gap:10px">
     <div class="seg" id="modes"></div>
-    <div class="leg"><b class="r">Продажи</b><span class="mut sm" id="ls"></span></div>
+    <div class="leg" id="legSell"><b class="r">Продажи</b><span class="mut sm">количество, шт</span></div>
     <div id="chartSell"></div>
-    <div class="leg"><b class="g">Покупка</b><span class="mut sm" id="lb"></span></div>
+    <div class="leg" id="legBuy"><b class="g">Покупка</b><span class="mut sm">количество, шт</span></div>
     <div id="chartBuy"></div>
+    <div class="leg" id="legMoney" style="font-size:14px"><span class="r" id="ls"></span><span class="g" id="lb"></span></div>
+    <div id="chartMoney"></div>
     <div class="seg" id="periods"></div>
   </div>
   <div><div class="mut" style="padding-bottom:4px">Последние записи</div><div id="recs"></div><button class="link" id="more" type="button"></button></div>
@@ -122,6 +121,18 @@ a{color:#8FB4FF}
   <p class="err" id="rErr" role="alert" hidden></p>
   <button class="btn" id="rSave">Сохранить</button>
   <button class="link danger" id="rDel" type="button" style="text-align:center">Удалить запись</button>
+</form></dialog>
+
+<dialog id="dFix"><form class="form" id="fFix" novalidate>
+  <div class="row"><h2>Пересчёт склада</h2><button class="ic" type="button" data-close aria-label="Закрыть">✕</button></div>
+  <div id="xBases" style="display:flex;flex-direction:column;gap:8px"></div>
+  <label>Дата пересчёта<input id="xDate" type="date" required></label>
+  <label>Сколько поддонов на самом деле<input id="xCount" inputmode="numeric" autocomplete="off"></label>
+  <div class="row" style="font-size:17px"><span class="mut" id="xWas"></span><b id="xDiff"></b></div>
+  <label>Причина, если нужна<input id="xNote" maxlength="100" autocomplete="off" placeholder="мусор, брак, ошибка"></label>
+  <p class="err" id="xErr" role="alert" hidden></p>
+  <button class="btn" id="xSave" style="background:#8FB4FF;color:#0B1426">Сохранить</button>
+  <button class="link danger" id="xDel" type="button" style="text-align:center">Удалить пересчёт</button>
 </form></dialog>
 
 <dialog id="dBases"><div class="form"><div class="row"><h2>Выберите базу</h2><button class="ic" type="button" data-close aria-label="Закрыть">✕</button></div><div id="bList" style="display:flex;flex-direction:column;gap:8px"></div><button class="link" id="bAdd" type="button">+ Добавить базу</button></div></dialog>
@@ -144,7 +155,8 @@ a{color:#8FB4FF}
 
 <script type="text/plain" id="gs">// Учёт поддонов: связь приложения с Google Таблицами
 var TZ = 'Europe/Moscow';
-var HEAD = ['Дата', 'Операция', 'Количество', 'Цена', 'Сумма', 'Время', 'ID'];
+var HEAD = ['Дата', 'Операция', 'Количество', 'Цена', 'Сумма', 'Время', 'ID', 'Примечание'];
+var OPS = { buy: 'Купил', sell: 'Продал', fix: 'Пересчёт' };
 
 function doGet() {
   return ContentService.createTextOutput('Учёт поддонов: скрипт работает.');
@@ -222,14 +234,18 @@ function addBase(main, q) {
   ss.setSpreadsheetLocale('ru_RU');
   ss.setSpreadsheetTimeZone(TZ);
   var sh = ss.getSheets()[0].setName('Записи');
-  sh.getRange(1, 1, 1, 7).setValues([HEAD]).setFontWeight('bold');
+  sh.getRange(1, 1, 1, 8).setValues([HEAD]).setFontWeight('bold');
   sh.setFrozenRows(1);
   sh.getRange('A2:A').setNumberFormat('dd.mm.yyyy');
   sh.getRange('F2:G').setNumberFormat('@');
-  sh.getRange('B2:B').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Купил', 'Продал'], true).build());
+  setOps(sh);
   sh.hideColumns(7);
   main.getSheetByName('Базы').appendRow([id, c.name, c.start, ss.getUrl()]);
   return readBase(findBase(main, id));
+}
+
+function setOps(sh) {
+  sh.getRange('B2:B').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([OPS.buy, OPS.sell, OPS.fix], true).build());
 }
 
 function editBase(main, q) {
@@ -251,20 +267,20 @@ function readBase(b) {
     var o = openBase(b), n = o.sh.getLastRow() - 1;
     if (n < 1) return out;
     var now = new Date(), today = Utilities.formatDate(now, o.tz, 'yyyy-MM-dd'), seen = {};
-    o.sh.getRange(2, 1, n, 7).getValues().forEach(function (r, i) {
+    o.sh.getRange(2, 1, n, 8).getValues().forEach(function (r, i) {
       var row = i + 2;
       if ([0, 1, 2, 3].every(function (k) { return r[k] === ''; })) return;
       var d = day(r[0], o.tz), op = oper(r[1]), qty = num(r[2]), price = r[3] === '' ? 0 : num(r[3]);
-      if (!d || !op || !(qty > 0) || price === null || price < 0) { out.bad.push(row); return; }
+      if (!d || !op || !qty || (op !== 'fix' && qty < 0) || price === null || price < 0) { out.bad.push(row); return; }
       var t = r[5] instanceof Date ? Utilities.formatDate(r[5], o.tz, 'HH:mm') : String(r[5]).trim(), id = String(r[6]);
       if (!id || seen[id]) { // строку добавили или скопировали прямо в таблице
         if (!id && !t && d === today) t = Utilities.formatDate(now, o.tz, 'HH:mm');
         id = Utilities.getUuid();
         o.sh.getRange(row, 6, 1, 2).setNumberFormat('@').setValues([[t, id]]);
-        if (r[4] === '') o.sh.getRange(row, 5).setFormula('=C' + row + '*D' + row);
+        if (r[4] === '' && op !== 'fix') o.sh.getRange(row, 5).setFormula('=C' + row + '*D' + row);
       }
       seen[id] = 1;
-      out.records.push({ id: id, date: d, op: op, qty: qty, price: price, time: t, row: row });
+      out.records.push({ id: id, date: d, op: op, qty: qty, price: op === 'fix' ? 0 : price, time: t, row: row, note: String(r[7]) });
     });
   } catch (err) {
     out.error = 'Не открывается таблица базы: ' + String(err.message || err);
@@ -283,9 +299,20 @@ function rowOf(sh, id) {
 function saveRecord(b, rec) {
   var qty = num(rec.qty), price = num(rec.price), id = String(rec.id || '');
   if (!id || !/^\d{4}-\d\d-\d\d$/.test(rec.date)) throw new Error('Проверьте дату');
-  if (rec.op !== 'buy' && rec.op !== 'sell') throw new Error('Проверьте операцию');
-  if (!(qty > 0) || qty % 1) throw new Error('Проверьте количество');
-  if (!(price > 0)) throw new Error('Проверьте цену');
+  if (!OPS[rec.op]) throw new Error('Проверьте операцию');
+  var fix = rec.op === 'fix', note = fix ? String(rec.note || '').replace(/^[=+\-@\s]+/, '').trim().slice(0, 100) : '';
+  if (fix) { // пересчёт: из посчитанного остатка вычитаем учётный остаток на эту дату
+    var count = num(rec.count), now = readBase(b);
+    if (now.error) throw new Error(now.error);
+    if (count === null || count < 0 || count % 1) throw new Error('Проверьте остаток');
+    qty = count - now.records.reduce(function (t, r) {
+      return r.id === id || r.date > rec.date ? t : t + (r.op === 'sell' ? -r.qty : r.qty);
+    }, b.start);
+    if (!qty) throw new Error('По учёту на эту дату и так ' + count + ' шт, исправлять нечего');
+  } else {
+    if (!(qty > 0) || qty % 1) throw new Error('Проверьте количество');
+    if (!(price > 0)) throw new Error('Проверьте цену');
+  }
   var time = /^\d\d:\d\d$/.test(rec.time) ? rec.time : '';
   var o = openBase(b), sh = o.sh, row = rowOf(sh, id);
   if (!row) {
@@ -293,10 +320,11 @@ function saveRecord(b, rec) {
     row = sh.getLastRow() + 1;
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);
   }
+  if (fix) { setOps(sh); sh.getRange(1, 8).setValue(HEAD[7]).setFontWeight('bold'); }
   sh.getRange(row, 1).setNumberFormat('dd.mm.yyyy');
   sh.getRange(row, 6, 1, 2).setNumberFormat('@');
-  sh.getRange(row, 1, 1, 7).setValues([[Utilities.parseDate(rec.date, o.tz, 'yyyy-MM-dd'),
-    rec.op === 'buy' ? 'Купил' : 'Продал', qty, price, '=C' + row + '*D' + row, time, id]]);
+  sh.getRange(row, 1, 1, 8).setValues([[Utilities.parseDate(rec.date, o.tz, 'yyyy-MM-dd'),
+    OPS[rec.op], qty, fix ? '' : price, fix ? '' : '=C' + row + '*D' + row, time, id, note]]);
   SpreadsheetApp.flush();
   return readBase(b);
 }
@@ -316,7 +344,7 @@ function num(v) {
 
 function oper(v) {
   var s = String(v).trim().toLowerCase();
-  return /^(куп|прих)/.test(s) ? 'buy' : /^(прод|уход)/.test(s) ? 'sell' : '';
+  return /^(куп|прих)/.test(s) ? 'buy' : /^(прод|уход)/.test(s) ? 'sell' : /^пересч/.test(s) ? 'fix' : '';
 }
 
 function day(v, tz) {
@@ -334,6 +362,7 @@ const store = {
   del(k) { try { localStorage.removeItem('uchet_' + k); } catch (e) {} }
 };
 const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString('ru-RU');
+const delta = (n) => (n > 0 ? '+' : '−') + fmt(Math.abs(n));
 const rub = (n) => Math.round(n).toLocaleString('ru-RU') + ' ₽';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const p2 = (n) => String(n).padStart(2, '0');
@@ -381,6 +410,7 @@ const active = () => (ui.base === 'all' ? bases : bases.filter((b) => b.id === u
 const recsOf = (list) => list.flatMap((b) => b.records.map((r) => ({ ...r, base: b })));
 const cell = (label) => ({ label, b: 0, s: 0, bm: 0, sm: 0, bp: 0, sp: 0 });
 function put(c, r) {
+  if (r.op === 'fix') return; // пересчёт меняет только остаток
   const k = r.op === 'buy' ? 'b' : 's';
   c[k] += r.qty; c[k + 'm'] += r.qty * r.price;
   if (r.price > 0) c[k + 'p'] += r.qty; // в среднюю цену идут только записи с ценой
@@ -428,37 +458,46 @@ function smooth(p) {
   return d;
 }
 // Ровные деления шкалы Y: количество от нуля, цены вокруг своих значений
-function scale(vals, money) {
+function scale(vals, money, parts = 3) {
   let lo = 0, hi = Math.max(...vals, 1);
   if (money && vals.length) {
     const min = Math.min(...vals), max = Math.max(...vals), span = Math.max(max - min, max * 0.1);
     lo = Math.max(0, (min + max - span) / 2); hi = (min + max + span) / 2;
   }
-  const raw = (hi - lo) / 3, pow = 10 ** Math.floor(Math.log10(raw));
+  const raw = (hi - lo) / parts, pow = 10 ** Math.floor(Math.log10(raw));
   let step = [1, 2, 5, 10].map((x) => x * pow).find((x) => x >= raw * 0.999);
   if (!money) step = Math.max(1, step);
   const from = Math.floor(lo / step + 1e-9), to = Math.max(from + 1, Math.ceil(hi / step - 1e-9));
   return Array.from({ length: to - from + 1 }, (_, i) => +((from + i) * step).toFixed(2));
 }
+const LOOK = { b: ['#4BE36B', '#7DFF97', '#C9FFD4'], s: ['#FF3B42', '#FF6B70', '#FFD0D2'] };
+// money: один график, продажа и закупка на общей высоте, подписи шкалы только у цен продажи. Иначе один ряд k в штуках
 function chart({ cells, last }, money, k) {
-  const buy = k === 'b', color = buy ? '#4BE36B' : '#FF3B42', line = buy ? '#7DFF97' : '#FF6B70', dotColor = buy ? '#C9FFD4' : '#FFD0D2';
-  const val = (c) => (money ? (c[k + 'p'] ? c[k + 'm'] / c[k + 'p'] : 0) : c[k]);
-  const seen = cells.map(val).filter((v) => v > 0), W = 326, top = 16, bottom = 122;
-  const ticks = scale(seen, money), min = ticks[0], max = ticks[ticks.length - 1];
-  const tick = (v) => v.toLocaleString('ru-RU') + (money ? ' ₽' : ''), left = Math.max(30, Math.max(...ticks.map((v) => tick(v).length)) * 6.4 + 18), right = 312;
-  const step = (right - left) / (cells.length - 1), dense = cells.length > 24;
+  const keys = money ? ['b', 's'] : [k], W = 326, top = 16, bottom = money ? 192 : 122, base = bottom + 8;
+  const val = (c, q) => (money ? (c[q + 'p'] ? c[q + 'm'] / c[q + 'p'] : 0) : c[q]);
+  const seenOf = (q) => cells.map((c) => val(c, q)).filter((v) => v > 0), seen = keys.flatMap(seenOf), sold = money ? seenOf('s') : [];
+  const all = scale(seen, money, money ? 9 : 3), min = all[0], max = all[all.length - 1];
+  const from = sold.length ? all.filter((v) => v <= Math.min(...sold)).pop() : 0;
+  const ticks = money ? (sold.length ? all.filter((v) => v >= from) : []) : all;
+  const tick = (v) => v.toLocaleString('ru-RU') + (money ? ' ₽' : ''), left = Math.max(money ? 20 : 30, Math.max(0, ...ticks.map((v) => tick(v).length)) * 6.4 + 18), right = 312;
+  const step = (right - left) / (cells.length - 1), dense = cells.length > 24, glow = dense ? 8 : 16, dot = dense ? 2.5 : 4;
   const X = (i) => left + i * step, Y = (v) => bottom - (v - min) / (max - min) * (bottom - top);
-  const pts = seen.length ? cells.map((c, i) => ({ i, v: val(c) })).filter((p) => p.i <= last && (!money || p.v > 0)).map((p) => [X(p.i), Y(p.v)]) : [];
-  const l = pts.length ? smooth(pts) : '', area = l ? l + 'L' + pts[pts.length - 1][0].toFixed(1) + ' 130L' + pts[0][0].toFixed(1) + ' 130Z' : '';
-  const d = pts.map((p) => 'M' + p.map((v) => v.toFixed(1)).join(' ') + 'h.01').join(''), glow = dense ? 8 : 16, dot = dense ? 2.5 : 4;
   const grid = seen.length ? ticks.map((v) => `<path d="M${left - 6} ${Y(v).toFixed(1)}H${W - 8}" stroke="#fff" stroke-opacity=".12"/><text x="${left - 10}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${tick(v)}</text>`).join('') : '';
-  return `<svg class="chart" viewBox="0 0 ${W} 150" role="img" aria-label="${buy ? 'Покупка' : 'Продажи'}, ${money ? 'цена за поддон' : 'количество'}"><defs>
-<linearGradient id="fade${k}" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="130"><stop offset="0" stop-color="${color}" stop-opacity=".6"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient>
-<filter id="bl${k}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="134"><feGaussianBlur stdDeviation="6"/></filter></defs>
-<g font-size="11" fill="#A9AFBC">${grid}${cells.map((c, i) => (c.label ? `<text x="${X(i).toFixed(1)}" y="143" text-anchor="middle">${c.label}</text>` : '')).join('')}</g>
-<path d="${area}" fill="url(#fade${k})"/>
-<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g filter="url(#bl${k})" stroke="${color}"><path d="${l}" stroke-width="4" stroke-opacity=".6"/><path d="${d}" stroke-width="${glow}"/></g><path d="${l}" stroke="${line}" stroke-width="1.8"/><path d="${d}" stroke="${dotColor}" stroke-width="${dot}"/></g>
-${seen.length ? '' : `<text x="163" y="74" text-anchor="middle" font-size="14" fill="#A9AFBC">${buy ? 'Покупок' : 'Продаж'} за этот период нет</text>`}</svg>`;
+  const parts = keys.map((q) => {
+    const pts = seenOf(q).length || (!money && seen.length) ? cells.map((c, i) => ({ i, v: val(c, q) })).filter((p) => p.i <= last && (!money || p.v > 0)).map((p) => [X(p.i), Y(p.v)]) : [];
+    if (!pts.length) return { def: '', area: '', line: '' };
+    const [color, line, dots] = LOOK[q], l = smooth(pts), d = pts.map((p) => 'M' + p.map((v) => v.toFixed(1)).join(' ') + 'h.01').join(''), id = q + (money ? 'm' : '');
+    const high = Math.min(...pts.map((p) => p[1])).toFixed(1);
+    return {
+      def: `<linearGradient id="fade${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${high}" x2="0" y2="${base}"><stop offset="0" stop-color="${color}" stop-opacity=".55"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient><filter id="bl${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${base + 4}"><feGaussianBlur stdDeviation="6"/></filter>`,
+      area: `<path d="${l}L${pts[pts.length - 1][0].toFixed(1)} ${base}L${pts[0][0].toFixed(1)} ${base}Z" fill="url(#fade${id})"/>`,
+      line: `<g filter="url(#bl${id})" stroke="${color}"><path d="${l}" stroke-width="4" stroke-opacity=".6"/><path d="${d}" stroke-width="${glow}"/></g><path d="${l}" stroke="${line}" stroke-width="1.8"/><path d="${d}" stroke="${dots}" stroke-width="${dot}"/>`
+    };
+  }), get = (n) => parts.map((p) => p[n]).join('');
+  const empty = money ? 'Цен за этот период нет' : (k === 'b' ? 'Покупок' : 'Продаж') + ' за этот период нет';
+  return `<svg class="chart" viewBox="0 0 ${W} ${bottom + 28}" role="img" aria-label="${money ? 'Цены продажи и закупки' : k === 'b' ? 'Покупка, количество' : 'Продажи, количество'}"><defs>${get('def')}</defs>
+<g font-size="11" fill="#A9AFBC">${grid}${cells.map((c, i) => (c.label ? `<text x="${X(i).toFixed(1)}" y="${bottom + 21}" text-anchor="middle">${c.label}</text>` : '')).join('')}</g>
+${get('area')}<g fill="none" stroke-linecap="round" stroke-linejoin="round">${get('line')}</g>${seen.length ? '' : `<text x="163" y="${(top + bottom) / 2 + 5}" text-anchor="middle" font-size="14" fill="#A9AFBC">${empty}</text>`}</svg>`;
 }
 
 const PERIODS = [['day','День'],['week','Неделя'],['month','Месяц'],['year','Год']], MODES = [['qty','Поддоны'],['money','Деньги']];
@@ -480,25 +519,27 @@ function render() {
   $('baseBtn').textContent = (ui.base === 'all' ? 'Все базы' : list[0].name) + ' ▾';
   const notes = list.flatMap((b) => [b.error && `«${b.name}»: ${b.error}`, b.bad && b.bad.length && `«${b.name}»: не понял строки ${b.bad.join(', ')} в таблице, они не посчитаны. Проверьте дату, операцию и количество.`]).filter(Boolean);
   show($('notes'), notes.join('\n')); $('notes').style.whiteSpace = 'pre-line';
-  $('stock').textContent = fmt(list.reduce((t, b) => t + b.start + b.records.reduce((x, r) => x + (r.op === 'buy' ? r.qty : -r.qty), 0), 0));
+  $('stock').textContent = fmt(list.reduce((t, b) => t + stockOf(b), 0)) + ' шт'; $('stockBtn').disabled = !bases.length;
   const tp = ui.period === 'week' ? 'month' : ui.period, tot = total(buckets(tp, recs, now).cells);
   $('totT').textContent = { day: 'Итоги за сегодня', month: 'Итоги за ' + MONTHS[now.getMonth()], year: 'Итоги за ' + now.getFullYear() + ' год' }[tp];
   $('bq').textContent = fmt(tot.b) + ' шт'; $('sq').textContent = fmt(tot.s) + ' шт'; $('bm').textContent = rub(tot.bm); $('sm').textContent = rub(tot.sm);
   const pre = iso(now).slice(0, ui.period === 'year' ? 4 : 7), bought = recs.filter((r) => r.op === 'buy' && r.date.startsWith(pre)), days = new Set(bought.map((r) => r.date)).size;
-  $('avgT').textContent = 'Купил в среднем'; $('avg').textContent = (days ? Math.round(bought.reduce((t, r) => t + r.qty, 0) / days).toLocaleString('ru-RU') : 0) + ' в день';
+  $('avg').textContent = 'купил ' + (days ? Math.round(bought.reduce((t, r) => t + r.qty, 0) / days).toLocaleString('ru-RU') : 0) + ' в день';
   const data = buckets(ui.period, recs, now), t = total(data.cells);
-  $('lb').textContent = money ? 'средняя ' + (t.bp ? rub(t.bm / t.bp) : '—') : 'количество, шт';
-  $('ls').textContent = money ? 'средняя ' + (t.sp ? rub(t.sm / t.sp) : '—') : 'количество, шт';
-  $('chartSell').innerHTML = chart(data, money, 's'); $('chartBuy').innerHTML = chart(data, money, 'b');
+  ['legSell', 'chartSell', 'legBuy', 'chartBuy'].forEach((id) => { $(id).hidden = money; }); $('legMoney').hidden = $('chartMoney').hidden = !money;
+  if (money) {
+    $('ls').textContent = 'Продажа, ср. ' + (t.sp ? rub(t.sm / t.sp) : '—'); $('lb').textContent = 'Закупка, ср. ' + (t.bp ? rub(t.bm / t.bp) : '—');
+    $('chartMoney').innerHTML = chart(data, true); $('chartSell').innerHTML = $('chartBuy').innerHTML = '';
+  } else { $('chartSell').innerHTML = chart(data, false, 's'); $('chartBuy').innerHTML = chart(data, false, 'b'); $('chartMoney').innerHTML = ''; }
   seg($('modes'), MODES, 'mode'); seg($('periods'), PERIODS, 'period');
   const sorted = recs.sort(byNew);
-  $('recs').innerHTML = sorted.slice(0, limit).map((r) => `<button type="button" class="rec" data-id="${esc(r.id)}" data-b="${esc(r.base.id)}"><b class="${r.op === 'buy' ? 'g' : 'r'}">${r.op === 'buy' ? 'Купил' : 'Продал'} ${fmt(r.qty)}${ui.base === 'all' ? `<small>${esc(r.base.name)}</small>` : ''}</b><span>${r.price ? fmt(r.price) + ' ₽ за шт' : 'без цены'}</span><span>${r.date === iso(now) ? 'сегодня' + (r.time ? ', ' + esc(r.time) : '') : +r.date.slice(8) + ' ' + MSH[+r.date.slice(5, 7) - 1] + (r.date.slice(0, 4) !== String(now.getFullYear()) ? ' ' + r.date.slice(0, 4) : '')}</span></button>`).join('') || '<div class="mut" style="padding:10px 0">Записей пока нет. Нажмите «Купил» или «Продал».</div>';
+  $('recs').innerHTML = sorted.slice(0, limit).map((r) => `<button type="button" class="rec" data-id="${esc(r.id)}" data-b="${esc(r.base.id)}"><b class="${r.op === 'buy' ? 'g' : r.op === 'sell' ? 'r' : ''}">${r.op === 'fix' ? 'Пересчёт ' + delta(r.qty) : (r.op === 'buy' ? 'Купил ' : 'Продал ') + fmt(r.qty)}${ui.base === 'all' ? `<small>${esc(r.base.name)}</small>` : ''}</b><span>${r.op === 'fix' ? esc(r.note || 'остаток') : r.price ? fmt(r.price) + ' ₽ за шт' : 'без цены'}</span><span>${r.date === iso(now) ? 'сегодня' + (r.time ? ', ' + esc(r.time) : '') : +r.date.slice(8) + ' ' + MSH[+r.date.slice(5, 7) - 1] + (r.date.slice(0, 4) !== String(now.getFullYear()) ? ' ' + r.date.slice(0, 4) : '')}</span></button>`).join('') || '<div class="mut" style="padding:10px 0">Записей пока нет. Нажмите «Купил» или «Продал».</div>';
   $('more').hidden = sorted.length <= limit; $('more').textContent = 'Показать ещё';
   $('buy').disabled = $('sell').disabled = !bases.length;
 }
 
 // Запись
-function stockOf(b, skip) { return b.start + b.records.reduce((t, r) => t + (r.id === skip ? 0 : r.op === 'buy' ? r.qty : -r.qty), 0); }
+function stockOf(b, skip, date) { return b.start + b.records.reduce((t, r) => t + (r.id === skip || (date && r.date > date) ? 0 : r.op === 'sell' ? -r.qty : r.qty), 0); }
 function openRec(op, rec, baseId) {
   editing = { id: rec ? rec.id : uid(), op, edit: !!rec, old: rec, base: baseId || (ui.base === 'all' ? '' : ui.base), touched: !!rec };
   $('rT').textContent = (rec ? 'Изменить: ' : '') + (op === 'buy' ? 'Купил' : 'Продал');
@@ -526,7 +567,7 @@ function sumUp() {
 $('rBases').onclick = (e) => { const b = e.target.closest('[data-b]'); if (b) { editing.base = b.dataset.b; drawRecBases(); lastPrice(); sumUp(); } };
 $('rQty').oninput = sumUp; $('rPrice').oninput = () => { editing.touched = true; sumUp(); };
 $('buy').onclick = () => openRec('buy'); $('sell').onclick = () => openRec('sell');
-$('recs').onclick = (e) => { const b = e.target.closest('.rec'); if (!b) return; const r = bases.find((x) => x.id === b.dataset.b).records.find((x) => x.id === b.dataset.id); openRec(r.op, r, b.dataset.b); };
+$('recs').onclick = (e) => { const b = e.target.closest('.rec'); if (!b) return; const r = bases.find((x) => x.id === b.dataset.b).records.find((x) => x.id === b.dataset.id); (r.op === 'fix' ? openFix : (x, y) => openRec(x.op, x, y))(r, b.dataset.b); };
 async function work(btn, err, fn) {
   const name = btn.textContent; btn.disabled = true; btn.textContent = 'Сохраняю…'; show(err);
   try { await fn(); } catch (e) { show(err, e.message); } finally { btn.disabled = false; btn.textContent = name; }
@@ -541,6 +582,35 @@ $('fRec').onsubmit = (e) => {
   work($('rSave'), $('rErr'), async () => { const j = await api('save', { base: ed.base, rec: { id: ed.id, edit: ed.edit, op: ed.op, date, qty, price, time } }); putBase(j.base); if (editing === ed) $('dRec').close(); }).then(() => { $('rDel').disabled = false; });
 };
 $('rDel').onclick = () => { const ed = editing; if ($('rSave').disabled || !confirm('Удалить эту запись? Она исчезнет и из Google Таблицы.')) return; $('rSave').disabled = true; work($('rDel'), $('rErr'), async () => { const j = await api('del', { base: ed.base, id: ed.id }); putBase(j.base); if (editing === ed) $('dRec').close(); }).then(() => { $('rSave').disabled = false; }); };
+
+// Пересчёт: вписывают настоящий остаток, разница становится отдельной записью
+let fixing = null;
+function openFix(rec, baseId) {
+  fixing = { id: rec ? rec.id : uid(), old: rec, base: baseId || (ui.base === 'all' ? '' : ui.base) };
+  $('xDate').max = iso(new Date()); $('xDate').value = rec ? rec.date : iso(new Date()); $('xNote').value = rec ? rec.note || '' : '';
+  $('xCount').value = rec ? stockOf(bases.find((b) => b.id === baseId), rec.id, rec.date) + rec.qty : ''; $('xDel').hidden = !rec; show($('xErr'));
+  drawFix(); $('dFix').showModal();
+}
+function drawFix() {
+  const pick = !fixing.old && ui.base === 'all', b = bases.find((x) => x.id === fixing.base), n = num($('xCount').value);
+  $('xBases').hidden = !pick;
+  $('xBases').innerHTML = pick ? '<div class="mut">Какая база</div>' + bases.map((x) => `<button type="button" class="opt" data-b="${esc(x.id)}" aria-pressed="${fixing.base === x.id}">${esc(x.name)}</button>`).join('') : '';
+  const was = b ? stockOf(b, fixing.id, $('xDate').value) : NaN;
+  $('xWas').textContent = b ? 'По учёту ' + fmt(was) + ' шт' : ''; $('xDiff').textContent = n >= 0 && b ? (n === was ? 'совпадает' : delta(n - was) + ' шт') : '';
+}
+$('stockBtn').onclick = () => openFix();
+$('xBases').onclick = (e) => { const b = e.target.closest('[data-b]'); if (b) { fixing.base = b.dataset.b; drawFix(); } };
+$('xCount').oninput = $('xDate').oninput = drawFix;
+$('fFix').onsubmit = (e) => {
+  e.preventDefault(); if ($('xSave').disabled || $('xDel').disabled) return;
+  const count = num($('xCount').value), date = $('xDate').value, now = new Date(), fx = fixing;
+  const bad = !fx.base ? 'Выберите базу' : !date ? 'Выберите дату' : date > iso(now) ? 'Нельзя выбрать будущую дату' : !(count >= 0) || count % 1 ? 'Введите остаток целым числом' : '';
+  if (bad) return show($('xErr'), bad);
+  const time = fx.old && fx.old.date === date ? fx.old.time : date === iso(now) ? p2(now.getHours()) + ':' + p2(now.getMinutes()) : '';
+  $('xDel').disabled = true;
+  work($('xSave'), $('xErr'), async () => { const j = await api('save', { base: fx.base, rec: { id: fx.id, edit: !!fx.old, op: 'fix', date, count, note: $('xNote').value, time } }); putBase(j.base); if (fixing === fx) $('dFix').close(); }).then(() => { $('xDel').disabled = false; });
+};
+$('xDel').onclick = () => { const fx = fixing; if ($('xSave').disabled || !confirm('Удалить этот пересчёт? Остаток вернётся к прежнему.')) return; $('xSave').disabled = true; work($('xDel'), $('xErr'), async () => { const j = await api('del', { base: fx.base, id: fx.id }); putBase(j.base); if (fixing === fx) $('dFix').close(); }).then(() => { $('xSave').disabled = false; }); };
 
 // Базы и настройки
 let newBaseId = '';
