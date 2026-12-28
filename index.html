@@ -36,9 +36,8 @@ h1{font-size:20px;margin:0}h2{font-size:21px;margin:0}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:3px;border-radius:13px;background:#14161B}
 .seg button{min-height:44px;padding:0;border-radius:10px;background:none;color:#A9AFBC;font-size:15px;font-weight:600}
 .seg button[aria-pressed=true]{background:#3A4150;color:#fff}
-.leg{display:flex;justify-content:space-between;gap:8px;font-size:13px;white-space:nowrap}
-.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
-#chart{border-radius:14px;background:#05080A;overflow:hidden;display:block;width:100%;height:auto}
+.leg{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}.leg b{font-size:16px;line-height:20px}
+.chart{border-radius:14px;background:#05080A;overflow:hidden;display:block;width:100%;height:auto}
 .rec{width:100%;min-height:48px;padding:6px 0;background:none;border-bottom:1px solid #262A33;display:grid;grid-template-columns:1.1fr 1fr auto;gap:8px;align-items:center;text-align:left}
 .rec b{font-weight:600}.rec span{font-size:14px;color:#C9CDD6}.rec span:last-child{color:#A9AFBC;text-align:right}
 .rec small{display:block;color:#A9AFBC;font-size:12px}
@@ -103,8 +102,10 @@ a{color:#8FB4FF}
   </div>
   <div class="card" style="padding:12px;border-radius:20px;display:flex;flex-direction:column;gap:10px">
     <div class="seg" id="modes"></div>
-    <div class="leg"><span><i style="background:#6FE09B"></i><span id="lb"></span></span><span><i style="background:#FF3B42"></i><span id="ls"></span></span></div>
-    <div id="chartBox"></div>
+    <div class="leg"><b class="r">Продажи</b><span class="mut sm" id="ls"></span></div>
+    <div id="chartSell"></div>
+    <div class="leg"><b class="g">Покупка</b><span class="mut sm" id="lb"></span></div>
+    <div id="chartBuy"></div>
     <div class="seg" id="periods"></div>
   </div>
   <div><div class="mut" style="padding-bottom:4px">Последние записи</div><div id="recs"></div><button class="link" id="more" type="button"></button></div>
@@ -426,28 +427,38 @@ function smooth(p) {
   }
   return d;
 }
-function chart({ cells, last }, money) {
-  const val = (c, k) => (money ? (c[k + 'p'] ? c[k + 'm'] / c[k + 'p'] : 0) : c[k]);
-  const seen = cells.flatMap((c) => [val(c, 'b'), val(c, 's')]).filter((v) => v > 0);
-  const W = 326, max = Math.max(...seen, 1), low = money && seen.length ? Math.floor(Math.min(...seen) * 0.75 / 10) * 10 : 0;
-  const step = 294 / (cells.length - 1), dense = cells.length > 24;
-  const curve = (k) => {
-    const pts = cells.map((c, i) => ({ i, v: val(c, k) })).filter((p) => p.i <= last && (!money || p.v > 0))
-      .map((p) => [16 + p.i * step, 142 - (p.v - low) / (max - low || 1) * 112]);
-    if (!pts.length || !seen.length) return { l: '', a: '', d: '' };
-    const l = smooth(pts);
-    return { l, a: l + 'L' + pts[pts.length - 1][0].toFixed(1) + ' 150L' + pts[0][0].toFixed(1) + ' 150Z', d: pts.map((p) => 'M' + p.map((v) => v.toFixed(1)).join(' ') + 'h.01').join('') };
-  };
-  const b = curve('b'), s = curve('s'), glow = dense ? 8 : 16, dot = dense ? 2.5 : 4;
-  const text = seen.length ? '' : `<text x="163" y="88" text-anchor="middle" font-size="14" fill="#A9AFBC">За этот период записей нет</text>`;
-  return `<svg id="chart" viewBox="0 0 ${W} 176" role="img" aria-label="График: купил зелёным, продал красным"><defs>
-<linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="148"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<mask id="mk" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="150"><rect width="${W}" height="150" fill="url(#fade)"/></mask>
-<filter id="bl" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="152"><feGaussianBlur stdDeviation="6"/></filter></defs>
-<g mask="url(#mk)"><path d="${b.a}" fill="#4BE36B" fill-opacity=".5"/><path d="${s.a}" fill="#FF3B42" fill-opacity=".45"/></g>
-<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g filter="url(#bl)"><path d="${b.l}" stroke="#4BE36B" stroke-width="4" stroke-opacity=".6"/><path d="${b.d}" stroke="#4BE36B" stroke-width="${glow}"/><path d="${s.l}" stroke="#FF3B42" stroke-width="4" stroke-opacity=".6"/><path d="${s.d}" stroke="#FF3B42" stroke-width="${glow}"/></g>
-<path d="${b.l}" stroke="#7DFF97" stroke-width="1.8"/><path d="${b.d}" stroke="#C9FFD4" stroke-width="${dot}"/><path d="${s.l}" stroke="#FF6B70" stroke-width="1.8"/><path d="${s.d}" stroke="#FFD0D2" stroke-width="${dot}"/></g>
-<g font-size="11" fill="#A9AFBC">${seen.length ? `<text x="10" y="17">${fmt(money ? Math.round(max) : max)}${money ? ' ₽ за поддон' : ' шт'}</text>` : ''}${cells.map((c, i) => (c.label ? `<text x="${(16 + i * step).toFixed(1)}" y="166" text-anchor="middle">${c.label}</text>` : '')).join('')}</g>${text}</svg>`;
+// Ровные деления шкалы Y: количество от нуля, цены вокруг своих значений
+function scale(vals, money) {
+  let lo = 0, hi = Math.max(...vals, 1);
+  if (money && vals.length) {
+    const min = Math.min(...vals), max = Math.max(...vals), span = Math.max(max - min, max * 0.1);
+    lo = Math.max(0, (min + max - span) / 2); hi = (min + max + span) / 2;
+  }
+  const raw = (hi - lo) / 3, pow = 10 ** Math.floor(Math.log10(raw));
+  let step = [1, 2, 5, 10].map((x) => x * pow).find((x) => x >= raw * 0.999);
+  if (!money) step = Math.max(1, step);
+  const from = Math.floor(lo / step + 1e-9), to = Math.max(from + 1, Math.ceil(hi / step - 1e-9));
+  return Array.from({ length: to - from + 1 }, (_, i) => +((from + i) * step).toFixed(2));
+}
+function chart({ cells, last }, money, k) {
+  const buy = k === 'b', color = buy ? '#4BE36B' : '#FF3B42', line = buy ? '#7DFF97' : '#FF6B70', dotColor = buy ? '#C9FFD4' : '#FFD0D2';
+  const val = (c) => (money ? (c[k + 'p'] ? c[k + 'm'] / c[k + 'p'] : 0) : c[k]);
+  const seen = cells.map(val).filter((v) => v > 0), W = 326, top = 16, bottom = 122;
+  const ticks = scale(seen, money), min = ticks[0], max = ticks[ticks.length - 1];
+  const tick = (v) => v.toLocaleString('ru-RU') + (money ? ' ₽' : ''), left = Math.max(30, Math.max(...ticks.map((v) => tick(v).length)) * 6.4 + 18), right = 312;
+  const step = (right - left) / (cells.length - 1), dense = cells.length > 24;
+  const X = (i) => left + i * step, Y = (v) => bottom - (v - min) / (max - min) * (bottom - top);
+  const pts = seen.length ? cells.map((c, i) => ({ i, v: val(c) })).filter((p) => p.i <= last && (!money || p.v > 0)).map((p) => [X(p.i), Y(p.v)]) : [];
+  const l = pts.length ? smooth(pts) : '', area = l ? l + 'L' + pts[pts.length - 1][0].toFixed(1) + ' 130L' + pts[0][0].toFixed(1) + ' 130Z' : '';
+  const d = pts.map((p) => 'M' + p.map((v) => v.toFixed(1)).join(' ') + 'h.01').join(''), glow = dense ? 8 : 16, dot = dense ? 2.5 : 4;
+  const grid = seen.length ? ticks.map((v) => `<path d="M${left - 6} ${Y(v).toFixed(1)}H${W - 8}" stroke="#fff" stroke-opacity=".12"/><text x="${left - 10}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${tick(v)}</text>`).join('') : '';
+  return `<svg class="chart" viewBox="0 0 ${W} 150" role="img" aria-label="${buy ? 'Покупка' : 'Продажи'}, ${money ? 'цена за поддон' : 'количество'}"><defs>
+<linearGradient id="fade${k}" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="130"><stop offset="0" stop-color="${color}" stop-opacity=".6"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient>
+<filter id="bl${k}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="134"><feGaussianBlur stdDeviation="6"/></filter></defs>
+<g font-size="11" fill="#A9AFBC">${grid}${cells.map((c, i) => (c.label ? `<text x="${X(i).toFixed(1)}" y="143" text-anchor="middle">${c.label}</text>` : '')).join('')}</g>
+<path d="${area}" fill="url(#fade${k})"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g filter="url(#bl${k})" stroke="${color}"><path d="${l}" stroke-width="4" stroke-opacity=".6"/><path d="${d}" stroke-width="${glow}"/></g><path d="${l}" stroke="${line}" stroke-width="1.8"/><path d="${d}" stroke="${dotColor}" stroke-width="${dot}"/></g>
+${seen.length ? '' : `<text x="163" y="74" text-anchor="middle" font-size="14" fill="#A9AFBC">${buy ? 'Покупок' : 'Продаж'} за этот период нет</text>`}</svg>`;
 }
 
 const PERIODS = [['day','День'],['week','Неделя'],['month','Месяц'],['year','Год']], MODES = [['qty','Поддоны'],['money','Деньги']];
@@ -456,8 +467,8 @@ function seg(el, items, key) {
   el.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { ui[key] = b.dataset.v; store.set('ui', ui); render(); fadeChart(); } };
 }
 function fadeChart() {
-  const c = $('chart');
-  if (c && c.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) c.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 350, easing: 'ease-out' });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll('.chart').forEach((c) => c.animate && c.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 350, easing: 'ease-out' }));
 }
 const byNew = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || b.row - a.row;
 function render() {
@@ -476,9 +487,9 @@ function render() {
   const pre = iso(now).slice(0, ui.period === 'year' ? 4 : 7), bought = recs.filter((r) => r.op === 'buy' && r.date.startsWith(pre)), days = new Set(bought.map((r) => r.date)).size;
   $('avgT').textContent = 'Купил в среднем'; $('avg').textContent = (days ? Math.round(bought.reduce((t, r) => t + r.qty, 0) / days).toLocaleString('ru-RU') : 0) + ' в день';
   const data = buckets(ui.period, recs, now), t = total(data.cells);
-  $('lb').textContent = money ? 'Купил, средняя ' + (t.bp ? rub(t.bm / t.bp) : '—') : 'Купил, шт';
-  $('ls').textContent = money ? 'Продал, средняя ' + (t.sp ? rub(t.sm / t.sp) : '—') : 'Продал, шт';
-  $('chartBox').innerHTML = chart(data, money);
+  $('lb').textContent = money ? 'средняя ' + (t.bp ? rub(t.bm / t.bp) : '—') : 'количество, шт';
+  $('ls').textContent = money ? 'средняя ' + (t.sp ? rub(t.sm / t.sp) : '—') : 'количество, шт';
+  $('chartSell').innerHTML = chart(data, money, 's'); $('chartBuy').innerHTML = chart(data, money, 'b');
   seg($('modes'), MODES, 'mode'); seg($('periods'), PERIODS, 'period');
   const sorted = recs.sort(byNew);
   $('recs').innerHTML = sorted.slice(0, limit).map((r) => `<button type="button" class="rec" data-id="${esc(r.id)}" data-b="${esc(r.base.id)}"><b class="${r.op === 'buy' ? 'g' : 'r'}">${r.op === 'buy' ? 'Купил' : 'Продал'} ${fmt(r.qty)}${ui.base === 'all' ? `<small>${esc(r.base.name)}</small>` : ''}</b><span>${r.price ? fmt(r.price) + ' ₽ за шт' : 'без цены'}</span><span>${r.date === iso(now) ? 'сегодня' + (r.time ? ', ' + esc(r.time) : '') : +r.date.slice(8) + ' ' + MSH[+r.date.slice(5, 7) - 1] + (r.date.slice(0, 4) !== String(now.getFullYear()) ? ' ' + r.date.slice(0, 4) : '')}</span></button>`).join('') || '<div class="mut" style="padding:10px 0">Записей пока нет. Нажмите «Купил» или «Продал».</div>';
