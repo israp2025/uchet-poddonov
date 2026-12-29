@@ -40,6 +40,9 @@ h1{font-size:20px;margin:0}h2{font-size:21px;margin:0}
 .chart{border-radius:14px;background:#05080A;overflow:hidden;display:block;width:100%;height:auto}
 .rec{width:100%;min-height:48px;padding:6px 0;background:none;border-bottom:1px solid #262A33;display:grid;grid-template-columns:1.1fr 1fr auto;gap:8px;align-items:center;text-align:left}
 .rec b{font-weight:600}.rec span{font-size:14px;color:#C9CDD6}.rec span:last-child{color:#A9AFBC;text-align:right}
+.payrow{display:flex;align-items:center;gap:12px;border-bottom:1px solid #262A33}.payrow .rec{flex:1;min-width:0;border-bottom:0;grid-template-columns:1fr 1fr}.payrow .rec b,.payrow .rec small{overflow:hidden;text-overflow:ellipsis}.payrow .rec span:last-child{text-align:left;color:#C9CDD6}
+.sw{flex:none;width:51px;height:48px;min-height:48px;padding:0;background:none;position:relative}.sw::before{content:'';position:absolute;left:0;top:8px;width:51px;height:31px;border-radius:16px;background:#464D5C;transition:background .2s}.sw::after{content:'';position:absolute;left:2px;top:10px;width:27px;height:27px;border-radius:14px;background:#fff;transition:transform .2s}
+.sw[aria-checked=true]::before{background:#34C759}.sw[aria-checked=true]::after{transform:translateX(20px)}
 .rec small{display:block;color:#A9AFBC;font-size:12px}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 18px calc(4px + env(safe-area-inset-bottom));background:#14161B;border-top:1px solid #262A33}
 .acts{max-width:444px;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
@@ -118,7 +121,7 @@ a{color:#8FB4FF}
     <div id="chartMoney"></div>
     <div class="seg" id="periods"></div>
   </div>
-  <div><div class="mut" style="padding-bottom:4px" id="recT"></div><div id="recs"></div><button class="link" id="more" type="button"></button></div>
+  <div><div class="row mut" style="padding-bottom:4px"><span id="recT"></span><span class="sm" id="recP">Оплачено</span></div><div id="recs"></div><button class="link" id="more" type="button"></button></div>
   </section>
 
   <section class="tab" id="tabF" hidden>
@@ -152,6 +155,8 @@ a{color:#8FB4FF}
   <div id="rBases" style="display:flex;flex-direction:column;gap:8px"></div>
   <label>Дата<input id="rDate" type="date" required></label>
   <div class="two"><label>Количество, шт<input id="rQty" inputmode="numeric" autocomplete="off"></label><label>Цена за штуку, ₽<input id="rPrice" inputmode="decimal" autocomplete="off"></label></div>
+  <label id="rWhoL">Кому, если нужно<input id="rWho" maxlength="40" autocomplete="off" placeholder="имя или фирма"></label>
+  <div class="pick" id="rPeople"></div>
   <div class="row" style="font-size:18px"><span class="mut">Сумма</span><b id="rSum"></b></div>
   <p class="mut sm" id="rWarn" style="margin:0" hidden></p>
   <p class="err" id="rErr" role="alert" hidden></p>
@@ -209,7 +214,7 @@ a{color:#8FB4FF}
 
 <script type="text/plain" id="gs">// Учёт поддонов: связь приложения с Google Таблицами
 var TZ = 'Europe/Moscow';
-var HEAD = ['Дата', 'Операция', 'Количество', 'Цена', 'Сумма', 'Время', 'ID', 'Примечание', 'Отдал', 'Получил'];
+var HEAD = ['Дата', 'Операция', 'Количество', 'Цена', 'Сумма', 'Время', 'ID', 'Примечание', 'Отдал', 'Получил', 'Кому', 'Оплачено'];
 var OPS = { buy: 'Купил', sell: 'Продал', fix: 'Пересчёт', swap: 'Обмен' };
 // Расходы базы
 var COSTS = { name: 'Финансы', head: ['Дата', 'Вид', 'Сумма', 'Примечание', 'Время', 'ID'], id: 6, time: 5, list: 'B2:B' };
@@ -233,6 +238,7 @@ function doPost(e) {
     else if (q.action === 'editBase') out = { ok: true, base: editBase(main, q) };
     else if (q.action === 'save') out = { ok: true, base: saveRecord(findBase(main, q.base), q.rec) };
     else if (q.action === 'del') out = { ok: true, base: delRecord(findBase(main, q.base), q.id) };
+    else if (q.action === 'pay') out = { ok: true, paid: payRecord(findBase(main, q.base), q.id, q.paid) };
     else if (q.action === 'saveCost') out = { ok: true, base: saveCost(findBase(main, q.base), q.rec) };
     else if (q.action === 'delCost') out = { ok: true, base: delCost(findBase(main, q.base), q.id) };
     else if (q.action === 'saveDebt') out = { ok: true, base: saveDebt(findBase(main, q.base), q.rec) };
@@ -322,6 +328,7 @@ function choose(range, list) {
 function setOps(sh) {
   sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold');
   choose(sh.getRange('B2:B'), values(OPS));
+  choose(sh.getRange('L2:L'), ['да', 'нет']);
 }
 
 function editBase(main, q) {
@@ -334,7 +341,16 @@ function editBase(main, q) {
 function openBase(b) {
   var ss = SpreadsheetApp.openByUrl(b.url), sh = ss.getSheetByName('Записи');
   if (!sh) throw new Error('В таблице «' + b.name + '» нет листа «Записи»');
+  marks(sh);
   return { ss: ss, sh: sh, tz: ss.getSpreadsheetTimeZone() };
+}
+
+// Один раз добавляет колонки «Кому» и «Оплачено». Прежние продажи считаем оплаченными.
+function marks(sh) {
+  if (String(sh.getRange(1, 12).getValue()) === HEAD[11]) return;
+  var n = sh.getLastRow() - 1;
+  if (n > 0) sh.getRange(2, 12, n, 1).setValues(sh.getRange(2, 2, n, 1).getValues().map(function (r) { return [oper(r[0]) === 'sell' ? 'да' : '']; }));
+  setOps(sh);
 }
 
 // Листы «Финансы» и «Долги» создаются сами
@@ -348,7 +364,6 @@ function extra(o, T) {
   sh.getRange(2, T.time, sh.getMaxRows() - 1, 2).setNumberFormat('@');
   choose(sh.getRange(T.list), values(T === COSTS ? KINDS : DOPS));
   sh.hideColumns(T.id);
-  if (T === DEBTS) setOps(o.sh);
   return sh;
 }
 
@@ -381,14 +396,16 @@ function readBase(b) {
   var out = { id: b.id, name: b.name, start: b.start, url: b.url, records: [], costs: [], debts: [], bad: [], badCosts: [], badDebts: [] };
   try {
     var o = openBase(b), costs = extra(o, COSTS), debts = extra(o, DEBTS);
-    out.records = readRows(o, o.sh, 10, [0, 1, 2, 3], 6, 7, out.bad, function (r) {
+    out.records = readRows(o, o.sh, 12, [0, 1, 2, 3], 6, 7, out.bad, function (r) {
       var op = oper(r[1]), qty = num(r[2]), price = r[3] === '' ? 0 : num(r[3]), note = String(r[7]);
       if (op === 'swap') {
         var gave = num(r[8]), got = num(r[9]);
         return gave > 0 && got > 0 ? { op: op, qty: got - gave, gave: gave, got: got, price: 0, note: note } : null;
       }
       if (!op || !qty || (op !== 'fix' && qty < 0) || price === null || price < 0) return null;
-      return { op: op, qty: qty, price: op === 'fix' ? 0 : price, note: note };
+      var rec = { op: op, qty: qty, price: op === 'fix' ? 0 : price, note: note };
+    if (op === 'sell') { rec.who = String(r[10]).trim(); rec.paid = isPaid(r[11]); }
+    return rec;
     }, function (row, r, rec) {
       if (rec.op === 'swap') o.sh.getRange(row, 3).setFormula('=J' + row + '-I' + row);
       else if (r[4] === '' && rec.op !== 'fix') o.sh.getRange(row, 5).setFormula('=C' + row + '*D' + row);
@@ -477,13 +494,28 @@ function saveRecord(b, rec) {
     qty = whole(rec.qty, 'Проверьте количество');
     if (!(price > 0)) throw new Error('Проверьте цену');
   }
-  var o = openBase(b), sh = o.sh, row = place(sh, rec, 7), plain = !fix && !swap;
+  var o = openBase(b), sh = o.sh, row = place(sh, rec, 7), plain = !fix && !swap, sell = rec.op === 'sell';
+  var was = sh.getRange(row, 11, 1, 2).getValues()[0]; // чего приложение не прислало, то оставляем как было
+  var who = !sell ? '' : rec.who === undefined ? was[0] : clean(rec.who, 40);
+  var paid = !sell ? '' : (rec.paid === undefined ? isPaid(was[1]) : rec.paid === true) ? 'да' : 'нет';
   sh.getRange(row, 1).setNumberFormat('dd.mm.yyyy');
   sh.getRange(row, 6, 1, 2).setNumberFormat('@');
-  sh.getRange(row, 1, 1, 10).setValues([[Utilities.parseDate(rec.date, o.tz, 'yyyy-MM-dd'),
-    OPS[rec.op], swap ? '=J' + row + '-I' + row : qty, plain ? price : '', plain ? '=C' + row + '*D' + row : '', time, id, note, gave, got]]);
+  sh.getRange(row, 1, 1, 12).setValues([[Utilities.parseDate(rec.date, o.tz, 'yyyy-MM-dd'),
+    OPS[rec.op], swap ? '=J' + row + '-I' + row : qty, plain ? price : '', plain ? '=C' + row + '*D' + row : '', time, id, note, gave, got, who, paid]]);
   SpreadsheetApp.flush();
   return readBase(b);
+}
+
+// Отметка об оплате: только пометка, в расчётах не участвует
+function payRecord(b, id, paid) {
+  var sh = openBase(b).sh, row = rowOf(sh, String(id || ''), 7);
+  if (!row || oper(sh.getRange(row, 2).getValue()) !== 'sell') throw new Error('Этой продажи уже нет в таблице');
+  sh.getRange(row, 12).setValue(paid === true ? 'да' : 'нет');
+  return paid === true;
+}
+
+function isPaid(v) {
+  return /^(да|опл|true|1|\+)/.test(String(v).trim().toLowerCase());
 }
 
 function delRecord(b, id) {
@@ -898,7 +930,12 @@ function render() {
   const sorted = recs.filter((r) => !palBack || (ui.period === 'week' ? r.date >= mon && r.date <= iso(at) : r.date.startsWith(per))).sort(byNew);
   $('recT').textContent = palBack ? 'Записи за этот период' : 'Последние записи';
   const what = (r) => (r.op === 'fix' ? ['Пересчёт ' + delta(r.qty), esc(r.note || 'остаток')] : r.op === 'swap' ? ['Обмен', `отдал ${fmt(r.gave)}, получил ${fmt(r.got)}`] : [(r.op === 'buy' ? 'Купил ' : 'Продал ') + fmt(r.qty), (r.price ? fmt(r.price) + ' ₽ за шт' : 'без цены') + (r.debt ? `<small>долг, ${esc(r.who)}</small>` : '')]);
-  $('recs').innerHTML = sorted.slice(0, limit).map((r) => `<button type="button" class="rec" data-id="${esc(r.id)}" data-b="${esc(r.base.id)}"${r.debt ? ' data-debt="1"' : ''}><b class="${r.op === 'buy' ? 'g' : r.op === 'sell' ? 'r' : ''}">${what(r)[0]}${baseTag(r.base)}</b><span>${what(r)[1]}</span><span>${when(r, now)}</span></button>`).join('') || `<div class="mut" style="padding:10px 0">${palBack ? 'За этот период записей нет.' : 'Записей пока нет. Нажмите «Купил» или «Продал».'}</div>`;
+  const shown = sorted.slice(0, limit), canPay = (r) => r.op === 'sell' && !r.debt;
+  const attrs = (r) => `data-id="${esc(r.id)}" data-b="${esc(r.base.id)}"`;
+  $('recP').hidden = !shown.some(canPay);
+  $('recs').innerHTML = shown.map((r) => (canPay(r)
+    ? `<div class="payrow"><button type="button" class="rec" ${attrs(r)}><b class="r">${what(r)[0]}${r.who ? `<small>${esc(r.who)}</small>` : ''}${baseTag(r.base)}</b><span>${what(r)[1]}<small>${when(r, now)}</small></span></button><button type="button" class="sw" role="switch" aria-checked="${paidOf(r)}" aria-label="Оплачено: ${what(r)[0]}, ${when(r, now)}" ${attrs(r)}></button></div>`
+    : `<button type="button" class="rec" ${attrs(r)}${r.debt ? ' data-debt="1"' : ''}><b class="${r.op === 'buy' ? 'g' : r.op === 'sell' ? 'r' : ''}">${what(r)[0]}${baseTag(r.base)}</b><span>${what(r)[1]}</span><span>${when(r, now)}</span></button>`)).join('') || `<div class="mut" style="padding:10px 0">${palBack ? 'За этот период записей нет.' : 'Записей пока нет. Нажмите «Купил» или «Продал».'}</div>`;
   $('more').hidden = sorted.length <= limit; $('more').textContent = 'Показать ещё';
   $('buy').disabled = $('sell').disabled = !bases.length;
 }
@@ -912,13 +949,22 @@ function openRec(op, rec, baseId) {
   $('rDate').max = iso(new Date()); $('rDate').value = rec ? rec.date : iso(new Date());
   $('rQty').value = rec ? rec.qty : ''; $('rPrice').value = rec && rec.price ? String(rec.price).replace('.', ',') : '';
   $('rSave').className = 'btn ' + (op === 'buy' ? 'bg' : 'br'); $('rDel').hidden = !rec; show($('rErr'));
-  drawRecBases(); lastPrice(); sumUp(); $('dRec').showModal();
+  $('rWhoL').hidden = op !== 'sell'; $('rWho').value = rec && rec.who || '';
+  drawRecBases(); drawBuyers(); lastPrice(); sumUp(); $('dRec').showModal();
 }
 function drawRecBases() {
   const pick = !editing.edit && ui.base === 'all';
   $('rBases').hidden = !pick;
   $('rBases').innerHTML = pick ? '<div class="mut">На какую базу</div>' + bases.map((b) => `<button type="button" class="opt" data-b="${esc(b.id)}" aria-pressed="${editing.base === b.id}">${esc(b.name)}</button>`).join('') : '';
 }
+// Подсказки: кому уже продавали и кто есть в долгах
+function drawBuyers() {
+  const b = bases.find((x) => x.id === editing.base), typed = person($('rWho').value);
+  const names = editing.op === 'sell' && b ? [...new Map(b.records.filter((r) => r.who).sort(byNew).reverse().concat(debtsOf(b)).map((r) => [person(r.who), r.who])).values()].reverse().filter((n) => person(n) !== typed && person(n).startsWith(typed)).slice(0, 6) : [];
+  $('rPeople').hidden = !names.length; $('rPeople').innerHTML = names.map((n) => `<button type="button">${esc(n)}</button>`).join('');
+}
+$('rWho').oninput = drawBuyers;
+$('rPeople').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('rWho').value = b.textContent; drawBuyers(); } };
 function lastPrice() {
   if (editing.touched) return;
   const b = bases.find((x) => x.id === editing.base), r = b && b.records.filter((x) => x.op === editing.op && x.price > 0).sort(byNew)[0];
@@ -930,10 +976,28 @@ function sumUp() {
   const left = b ? stockOf(b, editing.id) : 0;
   show($('rWarn'), editing.op === 'sell' && b && q > left ? `На складе по учёту ${fmt(left)} шт. Остаток станет отрицательным.` : '');
 }
-$('rBases').onclick = (e) => { const b = e.target.closest('[data-b]'); if (b) { editing.base = b.dataset.b; drawRecBases(); lastPrice(); sumUp(); } };
+$('rBases').onclick = (e) => { const b = e.target.closest('[data-b]'); if (b) { editing.base = b.dataset.b; drawRecBases(); drawBuyers(); lastPrice(); sumUp(); } };
 $('rQty').oninput = sumUp; $('rPrice').oninput = () => { editing.touched = true; sumUp(); };
 $('buy').onclick = () => openRec('buy'); $('sell').onclick = () => openRec('sell');
-$('recs').onclick = (e) => { const b = e.target.closest('.rec'); if (!b) return; const base = bases.find((x) => x.id === b.dataset.b), r = (b.dataset.debt ? base.debts : base.records).find((x) => x.id === b.dataset.id);
+// Отметка об оплате видна сразу, в таблицу уходит следом. Ни в каких расчётах не участвует
+const paying = new Map(), payBusy = new Set();
+const paidOf = (r) => (paying.has(r.id) ? paying.get(r.id) : !!r.paid);
+async function togglePaid(baseId, id) {
+  const r = bases.find((x) => x.id === baseId).records.find((x) => x.id === id);
+  if (!r) return;
+  paying.set(id, !paidOf(r)); render();
+  if (payBusy.has(id)) return;
+  payBusy.add(id);
+  try {
+    let sent;
+    do {
+      sent = paying.get(id); await api('pay', { base: baseId, id, paid: sent });
+      setBases(bases.map((b) => (b.id !== baseId ? b : { ...b, records: b.records.map((x) => (x.id === id ? { ...x, paid: sent } : x)) })));
+    } while (paying.get(id) !== sent);
+  } catch (e) { alert('Отметка об оплате не сохранилась. ' + e.message.replace('Запись не сохранена, п', 'П')); }
+  finally { paying.delete(id); payBusy.delete(id); render(); }
+}
+$('recs').onclick = (e) => { const w = e.target.closest('.sw'); if (w) return togglePaid(w.dataset.b, w.dataset.id); const b = e.target.closest('.rec'); if (!b) return; const base = bases.find((x) => x.id === b.dataset.b), r = (b.dataset.debt ? base.debts : base.records).find((x) => x.id === b.dataset.id);
   if (b.dataset.debt) openAny('debt', r.op, r, base.id, r.who); else if (r.op === 'fix') openFix(r, base.id); else if (r.op === 'swap') openAny('swap', 'swap', r, base.id); else openRec(r.op, r, base.id); };
 async function work(btn, err, fn) {
   const name = btn.textContent; btn.disabled = true; btn.textContent = 'Сохраняю…'; show(err);
@@ -946,7 +1010,7 @@ $('fRec').onsubmit = (e) => {
   if (bad) return show($('rErr'), bad);
   const time = ed.old && ed.old.date === date ? ed.old.time : date === iso(now) ? p2(now.getHours()) + ':' + p2(now.getMinutes()) : '';
   $('rDel').disabled = true;
-  work($('rSave'), $('rErr'), async () => { const j = await api('save', { base: ed.base, rec: { id: ed.id, edit: ed.edit, op: ed.op, date, qty, price, time } }); putBase(j.base); if (editing === ed) $('dRec').close(); }).then(() => { $('rDel').disabled = false; });
+  work($('rSave'), $('rErr'), async () => { const j = await api('save', { base: ed.base, rec: { id: ed.id, edit: ed.edit, op: ed.op, date, qty, price, time, ...(ed.op === 'sell' ? { who: $('rWho').value.trim(), ...(ed.edit ? {} : { paid: false }) } : {}) } }); putBase(j.base); if (editing === ed) $('dRec').close(); }).then(() => { $('rDel').disabled = false; });
 };
 $('rDel').onclick = () => { const ed = editing; if ($('rSave').disabled || !confirm('Удалить эту запись? Она исчезнет и из Google Таблицы.')) return; $('rSave').disabled = true; work($('rDel'), $('rErr'), async () => { const j = await api('del', { base: ed.base, id: ed.id }); putBase(j.base); if (editing === ed) $('dRec').close(); }).then(() => { $('rSave').disabled = false; }); };
 

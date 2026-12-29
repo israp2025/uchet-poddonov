@@ -1,6 +1,6 @@
 // Учёт поддонов: связь приложения с Google Таблицами
 var TZ = 'Europe/Moscow';
-var HEAD = ['Дата', 'Операция', 'Количество', 'Цена', 'Сумма', 'Время', 'ID', 'Примечание', 'Отдал', 'Получил'];
+var HEAD = ['Дата', 'Операция', 'Количество', 'Цена', 'Сумма', 'Время', 'ID', 'Примечание', 'Отдал', 'Получил', 'Кому', 'Оплачено'];
 var OPS = { buy: 'Купил', sell: 'Продал', fix: 'Пересчёт', swap: 'Обмен' };
 // Расходы базы
 var COSTS = { name: 'Финансы', head: ['Дата', 'Вид', 'Сумма', 'Примечание', 'Время', 'ID'], id: 6, time: 5, list: 'B2:B' };
@@ -24,6 +24,7 @@ function doPost(e) {
     else if (q.action === 'editBase') out = { ok: true, base: editBase(main, q) };
     else if (q.action === 'save') out = { ok: true, base: saveRecord(findBase(main, q.base), q.rec) };
     else if (q.action === 'del') out = { ok: true, base: delRecord(findBase(main, q.base), q.id) };
+    else if (q.action === 'pay') out = { ok: true, paid: payRecord(findBase(main, q.base), q.id, q.paid) };
     else if (q.action === 'saveCost') out = { ok: true, base: saveCost(findBase(main, q.base), q.rec) };
     else if (q.action === 'delCost') out = { ok: true, base: delCost(findBase(main, q.base), q.id) };
     else if (q.action === 'saveDebt') out = { ok: true, base: saveDebt(findBase(main, q.base), q.rec) };
@@ -113,6 +114,7 @@ function choose(range, list) {
 function setOps(sh) {
   sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold');
   choose(sh.getRange('B2:B'), values(OPS));
+  choose(sh.getRange('L2:L'), ['да', 'нет']);
 }
 
 function editBase(main, q) {
@@ -125,7 +127,16 @@ function editBase(main, q) {
 function openBase(b) {
   var ss = SpreadsheetApp.openByUrl(b.url), sh = ss.getSheetByName('Записи');
   if (!sh) throw new Error('В таблице «' + b.name + '» нет листа «Записи»');
+  marks(sh);
   return { ss: ss, sh: sh, tz: ss.getSpreadsheetTimeZone() };
+}
+
+// Один раз добавляет колонки «Кому» и «Оплачено». Прежние продажи считаем оплаченными.
+function marks(sh) {
+  if (String(sh.getRange(1, 12).getValue()) === HEAD[11]) return;
+  var n = sh.getLastRow() - 1;
+  if (n > 0) sh.getRange(2, 12, n, 1).setValues(sh.getRange(2, 2, n, 1).getValues().map(function (r) { return [oper(r[0]) === 'sell' ? 'да' : '']; }));
+  setOps(sh);
 }
 
 // Листы «Финансы» и «Долги» создаются сами
@@ -139,7 +150,6 @@ function extra(o, T) {
   sh.getRange(2, T.time, sh.getMaxRows() - 1, 2).setNumberFormat('@');
   choose(sh.getRange(T.list), values(T === COSTS ? KINDS : DOPS));
   sh.hideColumns(T.id);
-  if (T === DEBTS) setOps(o.sh);
   return sh;
 }
 
@@ -172,14 +182,16 @@ function readBase(b) {
   var out = { id: b.id, name: b.name, start: b.start, url: b.url, records: [], costs: [], debts: [], bad: [], badCosts: [], badDebts: [] };
   try {
     var o = openBase(b), costs = extra(o, COSTS), debts = extra(o, DEBTS);
-    out.records = readRows(o, o.sh, 10, [0, 1, 2, 3], 6, 7, out.bad, function (r) {
+    out.records = readRows(o, o.sh, 12, [0, 1, 2, 3], 6, 7, out.bad, function (r) {
       var op = oper(r[1]), qty = num(r[2]), price = r[3] === '' ? 0 : num(r[3]), note = String(r[7]);
       if (op === 'swap') {
         var gave = num(r[8]), got = num(r[9]);
         return gave > 0 && got > 0 ? { op: op, qty: got - gave, gave: gave, got: got, price: 0, note: note } : null;
       }
       if (!op || !qty || (op !== 'fix' && qty < 0) || price === null || price < 0) return null;
-      return { op: op, qty: qty, price: op === 'fix' ? 0 : price, note: note };
+      var rec = { op: op, qty: qty, price: op === 'fix' ? 0 : price, note: note };
+    if (op === 'sell') { rec.who = String(r[10]).trim(); rec.paid = isPaid(r[11]); }
+    return rec;
     }, function (row, r, rec) {
       if (rec.op === 'swap') o.sh.getRange(row, 3).setFormula('=J' + row + '-I' + row);
       else if (r[4] === '' && rec.op !== 'fix') o.sh.getRange(row, 5).setFormula('=C' + row + '*D' + row);
@@ -268,13 +280,28 @@ function saveRecord(b, rec) {
     qty = whole(rec.qty, 'Проверьте количество');
     if (!(price > 0)) throw new Error('Проверьте цену');
   }
-  var o = openBase(b), sh = o.sh, row = place(sh, rec, 7), plain = !fix && !swap;
+  var o = openBase(b), sh = o.sh, row = place(sh, rec, 7), plain = !fix && !swap, sell = rec.op === 'sell';
+  var was = sh.getRange(row, 11, 1, 2).getValues()[0]; // чего приложение не прислало, то оставляем как было
+  var who = !sell ? '' : rec.who === undefined ? was[0] : clean(rec.who, 40);
+  var paid = !sell ? '' : (rec.paid === undefined ? isPaid(was[1]) : rec.paid === true) ? 'да' : 'нет';
   sh.getRange(row, 1).setNumberFormat('dd.mm.yyyy');
   sh.getRange(row, 6, 1, 2).setNumberFormat('@');
-  sh.getRange(row, 1, 1, 10).setValues([[Utilities.parseDate(rec.date, o.tz, 'yyyy-MM-dd'),
-    OPS[rec.op], swap ? '=J' + row + '-I' + row : qty, plain ? price : '', plain ? '=C' + row + '*D' + row : '', time, id, note, gave, got]]);
+  sh.getRange(row, 1, 1, 12).setValues([[Utilities.parseDate(rec.date, o.tz, 'yyyy-MM-dd'),
+    OPS[rec.op], swap ? '=J' + row + '-I' + row : qty, plain ? price : '', plain ? '=C' + row + '*D' + row : '', time, id, note, gave, got, who, paid]]);
   SpreadsheetApp.flush();
   return readBase(b);
+}
+
+// Отметка об оплате: только пометка, в расчётах не участвует
+function payRecord(b, id, paid) {
+  var sh = openBase(b).sh, row = rowOf(sh, String(id || ''), 7);
+  if (!row || oper(sh.getRange(row, 2).getValue()) !== 'sell') throw new Error('Этой продажи уже нет в таблице');
+  sh.getRange(row, 12).setValue(paid === true ? 'да' : 'нет');
+  return paid === true;
+}
+
+function isPaid(v) {
+  return /^(да|опл|true|1|\+)/.test(String(v).trim().toLowerCase());
 }
 
 function delRecord(b, id) {
