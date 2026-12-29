@@ -100,6 +100,7 @@ a{color:#8FB4FF}
   <div id="notes" hidden class="note"></div>
   <section class="tab" id="tabP">
   <div class="row"><button class="stock" id="stockBtn" type="button"><span class="mut">На складе</span> <b id="stock"></b> <span class="mut" id="stockSum"></span> <svg aria-label="Исправить остаток" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8FB4FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19z"/></svg></button></div>
+  <div class="row"><button class="ic" id="pPrev" type="button" aria-label="Раньше">‹</button><strong id="pName"></strong><button class="ic" id="pNext" type="button" aria-label="Позже">›</button></div>
   <div style="display:flex;flex-direction:column;gap:8px">
     <div class="row"><span class="mut" id="totT"></span><span class="mut sm" id="avg" style="white-space:nowrap"></span></div>
     <div class="two">
@@ -117,7 +118,7 @@ a{color:#8FB4FF}
     <div id="chartMoney"></div>
     <div class="seg" id="periods"></div>
   </div>
-  <div><div class="mut" style="padding-bottom:4px">Последние записи</div><div id="recs"></div><button class="link" id="more" type="button"></button></div>
+  <div><div class="mut" style="padding-bottom:4px" id="recT"></div><div id="recs"></div><button class="link" id="more" type="button"></button></div>
   </section>
 
   <section class="tab" id="tabF" hidden>
@@ -598,7 +599,7 @@ const MSH = ['янв','фев','мар','апр','мая','июн','июл','а�
 const show = (el, text) => { el.hidden = !text; el.textContent = text || ''; };
 
 let conn = store.get('conn'), bases = store.get('bases') || [], ui = Object.assign({ base: 'all', mode: 'qty', period: 'week', tab: 'P', fin: 'month' }, store.get('ui'));
-let limit = 5, finBack = 0, editing = null, editBaseId = null, busy = false, version = 0;
+let limit = 5, finBack = 0, palBack = 0, editing = null, editBaseId = null, busy = false, version = 0;
 
 async function api(action, data, c = conn) {
   if (navigator.onLine === false) throw new Error('Нет интернета. Запись не сохранена, попробуйте ещё раз, когда появится связь.');
@@ -785,16 +786,25 @@ const baseTag = (b) => (ui.base === 'all' ? `<small>${esc(b.name)}</small>` : ''
 // Финансы
 const KINDS = { rent: 'Аренда', pay: 'Зарплата', mat: 'Материалы', repair: 'Ремонт', other: 'Прочее' };
 const money0 = (n) => (Math.round(n) < 0 ? '−' : '') + rub(Math.abs(n));
-function finDate(now) {
-  const y = now.getFullYear(), m = now.getMonth();
-  if (!finBack) return now;
-  return ui.fin === 'day' ? new Date(y, m, now.getDate() - finBack, 23) : ui.fin === 'month' ? new Date(y, m - finBack + 1, 0, 23) : new Date(y - finBack, 11, 31, 23);
+// Конец прошлого периода: на back дней, недель, месяцев или лет назад
+function pastDate(now, period, back) {
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  if (!back) return now;
+  return period === 'day' ? new Date(y, m, d - back, 23) : period === 'week' ? new Date(y, m, d - (now.getDay() + 6) % 7 + 6 - 7 * back, 23) : period === 'month' ? new Date(y, m - back + 1, 0, 23) : new Date(y - back, 11, 31, 23);
+}
+function periodName(at, period, back, now) {
+  const y = at.getFullYear(), tail = y !== now.getFullYear() ? ' ' + y : '';
+  if (period === 'day') return (back ? '' : 'Сегодня, ') + at.getDate() + ' ' + GEN[at.getMonth()] + tail;
+  if (period === 'month') return MONTHS[at.getMonth()] + ' ' + y;
+  if (period === 'year') return y + ' год';
+  const a = new Date(y, at.getMonth(), at.getDate() - (at.getDay() + 6) % 7), z = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6);
+  return a.getDate() + (a.getMonth() !== z.getMonth() ? ' ' + GEN[a.getMonth()] : '') + ' – ' + z.getDate() + ' ' + GEN[z.getMonth()] + (z.getFullYear() !== now.getFullYear() ? ' ' + z.getFullYear() : '');
 }
 function renderFin(list, now) {
-  const at = finDate(now), pre = iso(at).slice(0, { day: 10, month: 7, year: 4 }[ui.fin]);
+  const at = pastDate(now, ui.fin, finBack), pre = iso(at).slice(0, { day: 10, month: 7, year: 4 }[ui.fin]);
   const rows = list.flatMap((b) => ledger(b).rows).filter((r) => r.date.startsWith(pre)), costs = list.flatMap((b) => costsOf(b).map((r) => ({ ...r, base: b }))).filter((r) => r.date.startsWith(pre));
   const sum = (a, k) => a.reduce((t, r) => t + r[k], 0), rev = sum(rows, 'rev'), cogs = sum(rows, 'cogs'), loss = sum(rows, 'loss'), out = cogs + loss + sum(costs, 'sum');
-  $('fName').textContent = ui.fin === 'day' ? (finBack ? '' : 'Сегодня, ') + at.getDate() + ' ' + GEN[at.getMonth()] : ui.fin === 'month' ? MONTHS[at.getMonth()] + ' ' + at.getFullYear() : at.getFullYear() + ' год';
+  $('fName').textContent = periodName(at, ui.fin, finBack, now);
   $('fNext').disabled = !finBack;
   $('fTotal').textContent = money0(rev - out); $('fTotal').className = 'big ' + (rev - out < -0.5 ? 'r' : '');
   $('fIn').textContent = money0(rev); $('fOut').textContent = money0(out);
@@ -812,6 +822,8 @@ function renderFin(list, now) {
 }
 $('fPeriods').addEventListener('click', () => { finBack = 0; }, true);
 $('fRecs').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; const base = bases.find((x) => x.id === b.dataset.b); openAny('cost', 'cost', base.costs.find((x) => x.id === b.dataset.id), base.id); };
+$('periods').addEventListener('click', () => { palBack = 0; limit = 5; }, true);
+$('pPrev').onclick = () => { palBack++; limit = 5; render(); }; $('pNext').onclick = () => { palBack = Math.max(0, palBack - 1); limit = 5; render(); };
 $('fPrev').onclick = () => { finBack++; render(); }; $('fNext').onclick = () => { finBack = Math.max(0, finBack - 1); render(); };
 
 // Долги поддонами
@@ -867,21 +879,25 @@ function render() {
   show($('notes'), notes.join('\n')); $('notes').style.whiteSpace = 'pre-line';
   $('stock').textContent = fmt(list.reduce((t, b) => t + stockOf(b), 0)) + ' шт'; $('stockBtn').disabled = !bases.length;
   const worth = stockSale(list, now); $('stockSum').textContent = worth ? '· ≈ ' + rub(Math.round(worth / 100) * 100) : '';
-  const tp = ui.period === 'week' ? 'month' : ui.period, tot = total(buckets(tp, recs, now).cells);
-  $('totT').textContent = { day: 'Итоги за сегодня', month: 'Итоги за ' + MONTHS[now.getMonth()], year: 'Итоги за ' + now.getFullYear() + ' год' }[tp];
+  const tp = ui.period === 'week' ? 'month' : ui.period, at = pastDate(now, ui.period, palBack), noTime = palBack ? 12 : now.getHours(), tot = total(buckets(tp, recs, at, put, noTime).cells);
+  $('pName').textContent = periodName(at, ui.period, palBack, now); $('pNext').disabled = !palBack;
+  $('totT').textContent = { day: palBack ? 'Итоги за день' : 'Итоги за сегодня', month: 'Итоги за ' + MONTHS[at.getMonth()], year: 'Итоги за ' + at.getFullYear() + ' год' }[tp];
   $('bq').textContent = fmt(tot.b) + ' шт'; $('sq').textContent = fmt(tot.s) + ' шт'; $('bm').textContent = rub(tot.bm); $('sm').textContent = rub(tot.sm);
-  const pre = iso(now).slice(0, ui.period === 'year' ? 4 : 7), bought = recs.filter((r) => r.op === 'buy' && r.date.startsWith(pre)), days = new Set(bought.map((r) => r.date)).size;
+  const pre = iso(at).slice(0, ui.period === 'year' ? 4 : 7), bought = recs.filter((r) => r.op === 'buy' && r.date.startsWith(pre)), days = new Set(bought.map((r) => r.date)).size;
   $('avg').textContent = 'купил ' + (days ? Math.round(bought.reduce((t, r) => t + r.qty, 0) / days).toLocaleString('ru-RU') : 0) + ' в день';
-  const data = buckets(ui.period, recs, now), t = total(data.cells);
+  const data = buckets(ui.period, recs, at, put, noTime), t = total(data.cells);
   ['legSell', 'chartSell', 'legBuy', 'chartBuy'].forEach((id) => { $(id).hidden = money; }); $('legMoney').hidden = $('chartMoney').hidden = !money;
   if (money) {
     $('ls').textContent = 'Продажа, ср. ' + (t.sp ? rub(t.sm / t.sp) : '—'); $('lb').textContent = 'Закупка, ср. ' + (t.bp ? rub(t.bm / t.bp) : '—');
     $('chartMoney').innerHTML = chart(data, true); $('chartSell').innerHTML = $('chartBuy').innerHTML = '';
   } else { $('chartSell').innerHTML = chart(data, false, 's'); $('chartBuy').innerHTML = chart(data, false, 'b'); $('chartMoney').innerHTML = ''; }
   seg($('modes'), MODES, 'mode'); seg($('periods'), PERIODS, 'period');
-  const sorted = recs.sort(byNew);
+  // В прошлом периоде показываем записи только за него
+  const mon = iso(new Date(at.getFullYear(), at.getMonth(), at.getDate() - (at.getDay() + 6) % 7)), per = iso(at).slice(0, { day: 10, month: 7, year: 4 }[ui.period] || 0);
+  const sorted = recs.filter((r) => !palBack || (ui.period === 'week' ? r.date >= mon && r.date <= iso(at) : r.date.startsWith(per))).sort(byNew);
+  $('recT').textContent = palBack ? 'Записи за этот период' : 'Последние записи';
   const what = (r) => (r.op === 'fix' ? ['Пересчёт ' + delta(r.qty), esc(r.note || 'остаток')] : r.op === 'swap' ? ['Обмен', `отдал ${fmt(r.gave)}, получил ${fmt(r.got)}`] : [(r.op === 'buy' ? 'Купил ' : 'Продал ') + fmt(r.qty), (r.price ? fmt(r.price) + ' ₽ за шт' : 'без цены') + (r.debt ? `<small>долг, ${esc(r.who)}</small>` : '')]);
-  $('recs').innerHTML = sorted.slice(0, limit).map((r) => `<button type="button" class="rec" data-id="${esc(r.id)}" data-b="${esc(r.base.id)}"${r.debt ? ' data-debt="1"' : ''}><b class="${r.op === 'buy' ? 'g' : r.op === 'sell' ? 'r' : ''}">${what(r)[0]}${baseTag(r.base)}</b><span>${what(r)[1]}</span><span>${when(r, now)}</span></button>`).join('') || '<div class="mut" style="padding:10px 0">Записей пока нет. Нажмите «Купил» или «Продал».</div>';
+  $('recs').innerHTML = sorted.slice(0, limit).map((r) => `<button type="button" class="rec" data-id="${esc(r.id)}" data-b="${esc(r.base.id)}"${r.debt ? ' data-debt="1"' : ''}><b class="${r.op === 'buy' ? 'g' : r.op === 'sell' ? 'r' : ''}">${what(r)[0]}${baseTag(r.base)}</b><span>${what(r)[1]}</span><span>${when(r, now)}</span></button>`).join('') || `<div class="mut" style="padding:10px 0">${palBack ? 'За этот период записей нет.' : 'Записей пока нет. Нажмите «Купил» или «Продал».'}</div>`;
   $('more').hidden = sorted.length <= limit; $('more').textContent = 'Показать ещё';
   $('buy').disabled = $('sell').disabled = !bases.length;
 }
