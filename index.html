@@ -712,8 +712,9 @@ function chart({ cells, last }, money, k) {
   const step = (right - left) / (cells.length - 1), dense = cells.length > 24, glow = dense ? 8 : 16, dot = dense ? 2.5 : 4;
   const X = (i) => left + i * step, Y = (v) => bottom - (v - min) / (max - min) * (bottom - top);
   const grid = seen.length ? ticks.map((v) => `<path d="M${left - 6} ${Y(v).toFixed(1)}H${W - 8}" stroke="#fff" stroke-opacity=".12"/><text x="${left - 10}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${tick(v)}</text>`).join('') : '';
+  // Продажи: дни без продаж пропускаем, линия идёт от одной продажи к другой
   const parts = keys.map((q) => {
-    const pts = seenOf(q).length || (!money && seen.length) ? cells.map((c, i) => ({ i, v: val(c, q) })).filter((p) => p.i <= last && (!money || p.v > 0)).map((p) => [X(p.i), Y(p.v)]) : [];
+    const pts = seenOf(q).length || (!money && seen.length) ? cells.map((c, i) => ({ i, v: val(c, q) })).filter((p) => p.i <= last && ((!money && q !== 's') || p.v > 0)).map((p) => [X(p.i), Y(p.v)]) : [];
     if (!pts.length) return { def: '', area: '', line: '' };
     const [color, line, dots] = LOOK[q], l = smooth(pts), d = pts.map((p) => 'M' + p.map((v) => v.toFixed(1)).join(' ') + 'h.01').join(''), id = q + (money ? 'm' : '');
     const high = Math.min(...pts.map((p) => p[1])).toFixed(1);
